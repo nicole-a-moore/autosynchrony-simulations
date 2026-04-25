@@ -147,7 +147,8 @@ while(i <= length(unique(bounds$AOU))) {
 ## join back to all data 
 bounds_new = bounds_new %>%
   select(AOU, Longitude_bin, route) %>%
-  distinct()
+  distinct() %>% 
+  filter(!is.na(Longitude_bin))
 
 bbs_sp <- left_join(bbs, bounds_new, relationship = "many-to-many")
 
@@ -181,30 +182,43 @@ bbs_sp_filtered = group_by(bbs_sp_filtered, AOU, Longitude_bin) %>%
   group_by(AOU, Longitude_bin, Year) %>%
   mutate(n_presences = sum(TotalAbd != 0)) 
 
-## removed: remove years with less than x presences 
-  # group_by(AOU, Longitude_bin, Year) %>%
-  # mutate(n_presences = sum(TotalAbd != 0)) %>% 
-  # filter(n_presences >= 5) %>%
-  # select(-n_presences) 
-
-## 5. measure northern edge of a) species presence and b) sampled routes in each longitudinal bin each year (e.g., mean latitude of 5 most northern cells)
-
-range_edges = bbs_sp_filtered %>%
+## 5. measure northern and southern edge of a) species presence and b) sampled routes in each longitudinal bin each year (e.g., mean latitude of 5 most northern cells)
+range_edges_leading = bbs_sp_filtered %>%
+  mutate(edge = "leading") %>%
   filter(TotalAbd != 0) %>% 
   arrange(AOU, Longitude_bin, -Latitude) %>% 
   ungroup() %>%
   slice(1:5, .by = c("AOU", "Longitude_bin", "Year")) %>%
   group_by(AOU, Longitude_bin, Year) %>%
-  summarize(presence_edge = mean(Latitude)) 
-sample_edges = bbs_sp_filtered %>%
+  summarize(presence_edge_leading = mean(Latitude)) 
+sample_edges_leading = bbs_sp_filtered %>%
+  mutate(edge = "leading") %>%
   arrange(AOU, Longitude_bin, -Latitude) %>% 
   ungroup() %>%
   slice(1:5, .by = c("AOU", "Longitude_bin", "Year")) %>%
   group_by(AOU, Longitude_bin, Year) %>%
-  summarize(sample_edge = mean(Latitude)) 
+  summarize(sample_edge_leading = mean(Latitude)) 
 
-bbs_sp_filtered <- left_join(bbs_sp_filtered, range_edges) %>%
-  left_join(., sample_edges)
+range_edges_trailing = bbs_sp_filtered %>%
+  mutate(edge = "trailing") %>%
+  filter(TotalAbd != 0) %>% 
+  arrange(AOU, Longitude_bin, Latitude) %>% 
+  ungroup() %>%
+  slice(1:5, .by = c("AOU", "Longitude_bin", "Year")) %>%
+  group_by(AOU, Longitude_bin, Year) %>%
+  summarize(presence_edge_trailing = mean(Latitude)) 
+sample_edges_trailing = bbs_sp_filtered %>%
+  mutate(edge = "trailing") %>%
+  arrange(AOU, Longitude_bin, Latitude) %>% 
+  ungroup() %>%
+  slice(1:5, .by = c("AOU", "Longitude_bin", "Year")) %>%
+  group_by(AOU, Longitude_bin, Year) %>%
+  summarize(sample_edge_trailing = mean(Latitude)) 
+
+bbs_sp_filtered <- left_join(bbs_sp_filtered, range_edges_leading) %>%
+  left_join(., sample_edges_leading) %>%
+  left_join(., range_edges_trailing) %>%
+  left_join(., sample_edges_trailing)
 
 ## old: use 95th percentile instead of mean 5
 # bbs_sp = bbs_sp %>%
@@ -215,36 +229,63 @@ bbs_sp_filtered <- left_join(bbs_sp_filtered, range_edges) %>%
 #   ungroup()
 
 ## 6. get rid of observations where less than 10 sites were sampled north of the northern edge of presence within the bin that year
-bbs_sp_filtered = bbs_sp_filtered %>%
+bbs_sp_filtered_leading = bbs_sp_filtered %>%
   group_by(AOU, Year, Longitude_bin) %>%
   ## count number of routes sampled beyond presence edge
-  mutate(n_north_of_edge = length(which(Latitude > presence_edge))) %>% 
+  mutate(n_route_beyond_edge = length(which(Latitude > presence_edge_leading))) %>% 
   ## get rid of years where less than 20 sites were sampled north of the edge of presence 
-  filter(n_north_of_edge >= 20) %>% 
+  filter(n_route_beyond_edge >= 20) %>% 
+  ungroup()
+
+bbs_sp_filtered_trailing = bbs_sp_filtered %>%
+  group_by(AOU, Year, Longitude_bin) %>%
+  ## count number of routes sampled beyond presence edge
+  mutate(n_route_beyond_edge = length(which(Latitude < presence_edge_trailing))) %>% 
+  ## get rid of years where less than 20 sites were sampled south of the edge of presence 
+  filter(n_route_beyond_edge >= 20) %>% 
   ungroup()
 
 # 7. get rid of observations more than 1 presences are less than 1 degree latitude below or are higher in latitude than sampling edge within the bin that year
-bbs_sp_filtered <- bbs_sp_filtered %>%
+bbs_sp_filtered_leading <- bbs_sp_filtered_leading %>%
   group_by(AOU, Year, Longitude_bin) %>%
-  mutate(num_above_sample_edge = length(which(Latitude > sample_edge & TotalAbd != 0))) %>% 
-  filter(num_above_sample_edge <= 1) %>%
+  mutate(n_pres_above_edge = length(which(Latitude > sample_edge_leading & TotalAbd != 0))) %>% 
+  filter(n_pres_above_edge <= 1) %>%
   ungroup() %>%
-  select(-num_above_sample_edge) %>%
-  gather(key = "type", value = "Latitude_of_edge", c(sample_edge, presence_edge))
+  select(-n_pres_above_edge) %>%
+  gather(key = "type", value = "Latitude_of_edge", c(sample_edge_leading, presence_edge_leading))%>%
+  select(-sample_edge_trailing, -presence_edge_trailing) %>%
+  distinct()
+
+bbs_sp_filtered_trailing <- bbs_sp_filtered_trailing %>%
+  group_by(AOU, Year, Longitude_bin) %>%
+  mutate(n_pres_above_edge = length(which(Latitude < sample_edge_trailing & TotalAbd != 0))) %>% 
+  filter(n_pres_above_edge <= 1) %>%
+  ungroup() %>%
+  select(-n_pres_above_edge) %>%
+  gather(key = "type", value = "Latitude_of_edge", c(sample_edge_trailing, presence_edge_trailing)) %>%
+  select(-sample_edge_leading, -presence_edge_leading)%>%
+  distinct()
+
+rm("range_edges_leading", "range_edges_trailing", "sample_edges_leading", "sample_edges_trailing")
+  
+## bind rows together 
+bbs_sp_filtered <- rbind(bbs_sp_filtered_leading, bbs_sp_filtered_trailing)
 
 ## plot the data that's left (for northern cardinal)
 bbs_sp_filtered %>%
-  filter(AOU == 5930) %>%
+  filter(genus_sp == "Chaetura vauxi") %>%
   ggplot(aes(x = Year, y = Latitude_of_edge, colour = type)) +
   geom_point() +
   facet_wrap(~Longitude_bin) +
   labs(colour = "Edge type")
 
 ## how many species left?
-length(unique(bbs_sp_filtered$AOU)) ## 322 species 
+length(unique(bbs_sp_filtered$AOU)) ## 343 species 
 
 ## add back filtered out data but flag
 bbs_sp_filtered$keep = 1
+
+rm("bbs_sp_filtered_leading", "bbs_sp_filtered_trailing")
 
 bbs_sp = left_join(bbs_sp, bbs_sp_filtered)
 
@@ -372,9 +413,9 @@ while(sp <= length(unique(bbs$AOU))) {
       ## if data for that year
       if(length(which(bbs_all$Year == year & bbs_all$TotalAbd != 0)) != 0) {
         
-        spread = spread(bbs_filtered, key = type, value = Latitude_of_edge)  %>%
+        spread = bbs_filtered %>%
           filter(Year == year) %>%
-          select(Longitude_bin, xmax, xmin, sample_edge, presence_edge) %>% 
+          select(Longitude_bin, xmax, xmin, type, Latitude_of_edge) %>% 
           st_drop_geometry() %>%
           distinct()
         
@@ -400,10 +441,10 @@ while(sp <= length(unique(bbs$AOU))) {
           ## presences in areas being used for analysis
           geom_sf(size = 0.1, data = filter(bbs_filtered, TotalAbd != 0 & Year == year), inherit.aes = FALSE,
                   aes(colour = TotalAbd)) +
-          geom_segment(data = spread, inherit.aes = F,
-                       aes(x = xmax, xend = xmin, y = presence_edge), colour = "red") +
-          geom_segment(data = spread, inherit.aes = F,
-                       aes(x = xmax, xend = xmin, y = sample_edge), colour = "darkgrey") +
+          geom_segment(data = spread %>% filter(str_detect(type, "presence")), inherit.aes = F,
+                        aes(x = xmax, xend = xmin, y = as.numeric(Latitude_of_edge)), colour = "red") +
+          geom_segment(data = spread %>% filter(str_detect(type, "sample")), inherit.aes = F,
+                        aes(x = xmax, xend = xmin, y = as.numeric(Latitude_of_edge)), colour = "grey") +
           labs(x = "", y = "")
          
          # ## plot with ecoregions behind 

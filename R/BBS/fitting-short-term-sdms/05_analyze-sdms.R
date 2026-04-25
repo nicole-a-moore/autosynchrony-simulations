@@ -14,7 +14,7 @@ library(tidyterra)
 ##          analyze suitability shift     ##
 ############################################
 ## make list of sdm output filenames/directories 
-sdms = list.files("/Volumes/NIKKI/sdms", full.names = T)
+sdms = list.files("/Volumes/NIKKI/sdms/sdms", full.names = T)
 
 files = c()
 species = c()
@@ -310,6 +310,27 @@ bbs_edges %>%
   # geom_line(data = df2, aes(x = year, y = y), inherit.aes = F, colour = "red") +
   facet_wrap(~min)  + ## this orders from west to east 
   scale_y_continuous(limits = c(27, 83))
+
+## plot all together 
+bbs_edges %>%
+  filter(genus_sp %in% unique(bbs_edges$genus_sp)[1:30]) %>%
+  filter(range_edge == "p95") %>%
+  mutate(group = paste0(genus_sp, Longitude_bin)) %>%
+  ggplot(aes(x = Year, y = latitude, colour = range_edge, group = group)) +
+  labs(x = "Year", y = "Latitude") +
+  geom_line(data = all_results %>% filter(genus_sp %in% str_replace(unique(bbs_edges$genus_sp)[1:30], " ", " "), 
+                                          year >= 1980) %>%  mutate(group = paste0(genus_sp, Longitude_bin)),
+            aes(x = year, y = p95, group = group), inherit.aes = F, colour = "grey", size = 0.5) +
+  # geom_smooth(data = all_results %>% filter(genus_sp %in% str_replace(unique(bbs_edges$genus_sp)[1:30], " ", " "), 
+  #                                           year >= 1980) %>%  mutate(group = paste0(genus_sp, Longitude_bin)),
+  #             method = "lm", aes(x = year, y = p95, group = group), 
+  #             inherit.aes = F, colour = "grey", se = F, size = 0.5) +
+  scale_y_continuous(limits = c(35, 83)) +
+  geom_line(size = 0.5) +
+  #geom_smooth(method = "lm", se = F, size = 0.5) +
+  theme_bw() +
+  theme(panel.grid = element_blank())
+
 
 ## overall trend
 bbs_edges %>%

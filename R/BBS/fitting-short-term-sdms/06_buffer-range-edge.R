@@ -125,4 +125,33 @@ while(sp <= length(unique(bbs$genus_sp))) {
 
 
 
+## make plots for committee meeting 
+occ %>% 
+  ggplot() +
+  geom_sf(inherit.aes = FALSE, data = countries) +
+  geom_sf(data = lakes, mapping = aes(geometry = geometry), color = "black",
+          fill = "white") +
+  scale_fill_viridis_c(na.value = "transparent", limits = c(0.75, 1.75)) +
+  #geom_spatvector(size = 0.5) +
+  scale_x_continuous(limits = c(-165,-48.5)) +
+  scale_y_continuous(limits = c(25,70)) +
+  labs(title = "Cardinalis cardinalis", colour = "Range edge buffer:", y = "", x = "", fill = "Spectral exponent") +
+  geom_spatraster(data = r_temp, aes(fill = se_detrended), inherit.aes = F) +
+  #geom_sf(data = buffer_polys, aes(colour = range_edge), fill = "transparent", size = 1) +
+  theme_bw() +
+  theme(panel.grid = element_blank())  
+
++
+  geom_segment(data = lon_bins, inherit.aes = F,
+               aes(x = max, y = 60, yend = 25), colour = "black") +
+  geom_segment(data = lon_bins, inherit.aes = F,
+               aes(x = min, y = 60, yend = 25), colour = "black")
+
+
+
+
+
+
+
+
 

@@ -22,8 +22,6 @@ calculate_shift_params <- function(simulation) {
   ## - mean y value occupancy
   ## - abuncance weighted mean y value of occupancy
   
-  ## then calculate lags for each by subtracting position of 95%, 5% and max suitability
-  
   params = simulation %>%
     filter(Nt != 0) %>%
     group_by(t) %>%
@@ -570,11 +568,13 @@ plot_range(path = "outputs/figures/range-shift-snapshots",
 
 
 
+line = data.frame(t = 1:(max(all_sims$t)), Nt = c(rep(20, length.out = 500), unique(all_sims$shift_rate)*(1:(n_ts-500)) + 20))
 
-line = data.frame(t = 1:n_ts, Nt = c(rep(20, length.out = 500), shift_rate_arg*(1:(n_ts-500)) + 20))
+## choose a parameter 
+param = c("q95_y", "q5_y")
 
 ## low standard deviation of noise 
-p1_d1 = params %>%
+p1_d1 = all_sims %>%
   filter(p ==1, d_dist == 1, sigma == 0.2) %>% 
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -582,13 +582,14 @@ p1_d1 = params %>%
          d_dist = as.character(d_dist),
          icp = paste("ICP = ", icp),
          p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+  filter(parameter %in% param) %>% 
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  mutate(beta = as.numeric(beta)) %>%
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -596,9 +597,9 @@ p1_d1 = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3")) 
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d1 = params %>%
+p0_d1 = all_sims %>%
   filter(p ==0, d_dist == 1, sigma == 0.2) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -606,13 +607,14 @@ p0_d1 = params %>%
          d_dist = as.character(d_dist),
          icp = paste("ICP = ", icp),
          p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+  filter(parameter %in% param) %>% 
+  mutate(beta = as.numeric(beta)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -620,9 +622,9 @@ p0_d1 = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
   facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p1_d4 = params %>%
+p1_d4 = all_sims %>%
   filter(p ==1, d_dist == 4, sigma == 0.2) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -632,20 +634,22 @@ p1_d4 = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d4 = params %>%
+
+p0_d4 = all_sims %>%
   filter(p ==0, d_dist == 4,  sigma == 0.2) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -655,11 +659,12 @@ p0_d4 = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -667,9 +672,9 @@ p0_d4 = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
   facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p1_d7 = params %>%
+p1_d7 = all_sims %>%
   filter(p ==1, d_dist == 7,  sigma == 0.2) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -679,21 +684,23 @@ p1_d7 = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  facet_grid(p~d~icp)  +
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d7 = params %>%
+
+p0_d7 = all_sims %>%
   filter(p ==0, d_dist == 7,  sigma == 0.2) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -703,11 +710,12 @@ p0_d7 = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -715,7 +723,8 @@ p0_d7 = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
   facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
+
 
 legend = cowplot::get_legend(p1_d4)
 empty = ggplot() +
@@ -729,10 +738,13 @@ plot_grid(p0_d1, p1_d1,empty,
           nrow = 3,
           rel_widths = c(5,5,1))
 
+## save 
+ggsave(path = "outputs/figures/range-shift-sims-summary", 
+       filename = "egdes-over-time_low-standard-deviation.png", width = 10, height = 8)
 
 
 ## high standard deviation of noise 
-p1_d1_high = params %>%
+p1_d1_high = all_sims %>%
   filter(p ==1, d_dist == 1, sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -742,21 +754,22 @@ p1_d1_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3")) 
+  facet_grid(p~d~icp)  +
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d1_high = params %>%
+p0_d1_high = all_sims %>%
   filter(p ==0, d_dist == 1, sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -766,22 +779,23 @@ p0_d1_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
-  facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  facet_grid(p~d~icp) +
+  scale_colour_gradient(low = "grey", high = "red3") 
 
 
-p1_d4_high = params %>%
+p1_d4_high = all_sims %>%
   filter(p ==1, d_dist == 4, sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -791,20 +805,21 @@ p1_d4_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d4_high = params %>%
+p0_d4_high = all_sims %>%
   filter(p ==0, d_dist == 4,  sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -814,21 +829,22 @@ p0_d4_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
-  facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  facet_grid(p~d~icp) +
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p1_d7_high = params %>%
+p1_d7_high = all_sims %>%
   filter(p ==1, d_dist == 7,  sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -838,11 +854,12 @@ p1_d7_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -850,9 +867,9 @@ p1_d7_high = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
-p0_d7_high = params %>%
+p0_d7_high = all_sims %>%
   filter(p ==0, d_dist == 7,  sigma == 0.5) %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
@@ -862,11 +879,12 @@ p0_d7_high = params %>%
          p = paste("p = ", p)) %>%
   filter(parameter %in% param) %>% 
   mutate(period = paste(period)) %>%
+  mutate(beta = as.numeric(beta)) %>%
   mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
@@ -874,7 +892,7 @@ p0_d7_high = params %>%
   scale_y_continuous(limits = c(0, 300)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
   facet_grid(p~d~icp)  +
-  scale_colour_manual(values = c("darkgrey", "red3"))
+  scale_colour_gradient(low = "grey", high = "red3") 
 
 legend = cowplot::get_legend(p1_d4_high)
 empty = ggplot() +
@@ -888,422 +906,14 @@ plot_grid(p0_d1_high, p1_d1_high,empty,
           nrow = 3,
           rel_widths = c(5,5,1))
 
-p0_d7_high
-p1_d7_high
+## save 
+ggsave(path = "outputs/figures/range-shift-sims-summary", 
+       filename = "egdes-over-time_high-standard-deviation.png", width = 10, height = 8)
 
-params %>%
-  filter(p ==0, d_dist == 7,  sigma == 0.5, icp == 0.7, d == 0.1) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta") +
-  scale_colour_manual(values = c("darkgrey", "red3"))
-
-
-params %>%
-  filter(p == 0, d_dist == 7,  sigma == 0.2, icp == 0.7, d == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta") +
-  scale_colour_manual(values = c("darkgrey", "red3"))
-
-
-## NEXT:
-## measure and plot r edge over time 
-
-plot_range()
-
-
-
+## plot: 
+## 3 phase plots 
+## final position of leading and trailing edge for each simulation 
 ## 
 
 
-
-
-
-#### garbage 
-#############################################
-## problem: no. of local extinctions/establishments is lower when range goes completely extinct before 1500 time steps
-## solution: calculate rate of extinction/establishment by dividing it by maximum
-
-df <- df %>%
-  group_by(beta, p, t) %>%
-  filter(!all(Nt == 0)) %>%
-  group_by(beta, p) %>%
-  mutate(t_max = max(t),
-         mean_rate_ext = mean(n_ext/t_max),
-         mean_rate_est = mean(n_est/t_max)) %>%
-  ungroup() %>%
-  select(x, y, n_ext, n_est, p, beta, t_max, mean_rate_ext, mean_rate_est) %>%
-  distinct()
-
-## plot histogram
-# df %>%
-#   mutate(p = paste0("p", p), beta = paste0("beta", beta)) %>%
-#   ggplot(aes(x = n_ext/t_max)) +
-#   geom_histogram() +
-#   facet_wrap(p~beta) +
-#   labs(x = "Local extinction rate", y = "Frequency") +
-#   geom_vline(aes(xintercept = mean_rate_ext), colour = "red")
-# 
-# df %>%
-#   mutate(p = paste0("p", p), beta = paste0("beta", beta)) %>%
-#   ggplot(aes(x = n_est/t_max)) +
-#   geom_histogram() +
-#   facet_wrap(p~beta) +
-#   labs(x = "Local establishment rate", y = "Frequency") +
-#   geom_vline(aes(xintercept = mean_rate_est), colour = "red")
-## calculate local ext and est for each grid cell
-split = all_ranges %>%
-  group_by(x, y) %>%
-  group_split(.)
-
-list = lapply(split, FUN = function(df) {
-  ext_est <- all_ranges %>%
-    filter(x == unique(df$x), y == unique(df$y)) %>%
-    arrange(t) %>%  
-    group_by(x, y, temp = cumsum(c(0,diff(Nt)) != 0)) %>%
-    mutate(cum.zeros = ifelse(Nt, NA_integer_, row_number())) %>%
-    ungroup() %>% 
-    mutate(estab = ifelse(is.na(cum.zeros) & lag(cum.zeros, 1) >= 2, 1, NA)) %>%
-    select(-temp) %>%
-    mutate(n_ext = ifelse(nrow(.) == length(which(Nt == 0)), 0, length(which(cum.zeros == 2))),
-           n_est = length(which(estab == 1))) %>%
-    mutate(new_est = ifelse(first(Nt) == 0 & any(Nt) != 0, 1, NA))
-  
-  return(ext_est)
-})
-
-## bind them all 
-list <- bind_rows(list)
-
-## plot histogram 
-list %>%
-  select(x, y, n_ext, n_est) %>%
-  distinct() %>% 
-  ggplot(aes(x = n_est)) +
-  geom_histogram()
-
-ggsave(path = "outputs/figures/range-shift-simulations", 
-       filename = paste0("rep", unique(all_ranges$rep), "_p", unique(all_ranges$p), "_b", unique(all_ranges$beta), "_icp", 
-                         unique(all_ranges$icp), "_n-ext", ".png"), width = 4, height = 3)
-
-all_ranges %>%
-  filter(p==1, beta==1, t == 1) %>% View
-
-
-
-split = all_ranges %>%
-  filter(t %in% c(500, 1750), Nt != 0) %>%
-  group_by(p, beta, t) %>%
-  summarise(lat_pos = max(y)) %>% 
-  group_by(t) %>%
-  group_split()
-
-df1 = split[[1]]
-df2 = split[[2]]
-
-df1 <- rename(df1, "lat_pos_500" = lat_pos) %>%
-  select(-t)
-df2 <- rename(df2, "lat_pos_1750" = lat_pos) %>%
-  select(-t)
-
-df = left_join(df1, df2)
-
-df %>%
-  mutate(surv_resurv_rate = (lat_pos_1750 - lat_pos_500)/(1750-500),
-         p = as.character(p)) %>%
-  ggplot(aes(y = surv_resurv_rate, x = beta, colour = p)) +
-  geom_point()
-
-
-
-
-
-# calculate_ext_est <- function(all_ranges, threshold) {
-#   ## for each cell, calculate no. ext and est. over time 
-#   ## split by cell
-#   split = all_ranges %>%
-#     group_by(x, y, p, beta) %>%
-#     group_split(.)
-#   
-#   list = lapply(split, FUN = function(df) {
-#     ts = df$Nt
-#     zero_count = 0
-#     ext = 0
-#     est = 0
-#     max_zero_count <- 0
-#     for(i in 1:length(ts)) {
-#       if(i == 1) {
-#         if(ts[i] == 0) {
-#           zero_count = 1
-#         }
-#       }
-#       else if(is.na(ts[i]))  {
-#         if(zero_count > max_zero_count) {
-#           max_zero_count = zero_count
-#         }
-#         zero_count = 0
-#         if(i == length(ts)) {
-#           if(max_zero_count >= threshold) {
-#             ext = ext + 1
-#           }
-#         }
-#       }
-#       else if(ts[i] == 0) {
-#         zero_count = zero_count + 1
-#         if(zero_count > max_zero_count) {
-#           max_zero_count = zero_count
-#         }
-#         if(i == length(ts)) {
-#           if(max_zero_count >= threshold) {
-#             ext = ext + 1
-#           }
-#         }
-#       }
-#       else if(ts[i] >= 1 & max_zero_count >= threshold) {
-#         if(!any(ts[which(!is.na(ts[1:(i-1)]))] != 0) & first(ts) == 0) {
-#           ext = 0
-#         }
-#         else {
-#           ext = ext + 1
-#         }
-#         est = est + 1
-#         zero_count = 0
-#         max_zero_count = 0
-#       }
-#       else if(ts[i] >= 1 & max_zero_count <= threshold) {
-#         zero_count = 0
-#         max_zero_count = 0
-#       }
-#     }
-#     
-#     if(any(ts[which(!is.na(ts))[1:2]] >= 1)) {
-#       new_est = FALSE
-#     }
-#     else {
-#       new_est = TRUE
-#     }
-#     
-#     ext_est = df %>%
-#       mutate(n_est = est, n_ext = ext, new_est = new_est, n_ts = length(ts), p = df$p, beta = df$beta)
-#     
-#     return(ext_est)
-#   })
-#   
-#   ## bind them all 
-#   df <- bind_rows(list)
-#   
-#   ## problem: no. of local extinctions/establishments is lower when range goes completely extinct before 1500 time steps
-#   ## solution: calculate rate of extinction/establishment by dividing it by maximum
-#   
-#   df <- df %>%
-#     group_by(beta, p, t) %>%
-#     filter(!all(Nt == 0)) %>%
-#     group_by(beta, p) %>%
-#     mutate(t_max = max(t),
-#            mean_rate_ext = mean(n_ext/t_max),
-#            mean_rate_est = mean(n_est/t_max)) %>%
-#     ungroup() %>%
-#     select(x, y, n_ext, n_est, p, beta, t_max, mean_rate_ext, mean_rate_est) %>%
-#     distinct()
-#   
-#   ## plot histogram
-#   # df %>%
-#   #   mutate(p = paste0("p", p), beta = paste0("beta", beta)) %>%
-#   #   ggplot(aes(x = n_ext/t_max)) +
-#   #   geom_histogram() +
-#   #   facet_wrap(p~beta) +
-#   #   labs(x = "Local extinction rate", y = "Frequency") +
-#   #   geom_vline(aes(xintercept = mean_rate_ext), colour = "red")
-#   # 
-#   # df %>%
-#   #   mutate(p = paste0("p", p), beta = paste0("beta", beta)) %>%
-#   #   ggplot(aes(x = n_est/t_max)) +
-#   #   geom_histogram() +
-#   #   facet_wrap(p~beta) +
-#   #   labs(x = "Local establishment rate", y = "Frequency") +
-#   #   geom_vline(aes(xintercept = mean_rate_est), colour = "red")
-#   
-#   return(df)
-# }
-
-# est_ext_grid <- function(all_ranges, threshold) {
-#   split = all_ranges %>%
-#     group_by(x, y, p, beta) %>%
-#     group_split(.)
-#   
-#   list = lapply(split, FUN = function(df) {
-#     ts = df$Nt
-#     zero_count = 0
-#     ext = 0
-#     est = 0
-#     max_zero_count <- 0
-#     zero_count_vec <- c()
-#     for(i in 1:length(ts)) {
-#       if(i == 1) {
-#         if(ts[i] == 0) {
-#           zero_count = 1
-#         }
-#       }
-#       else if(is.na(ts[i]))  {
-#         if(zero_count > max_zero_count) {
-#           max_zero_count = zero_count
-#         }
-#         zero_count = 0
-#         if(i == length(ts)) {
-#           if(max_zero_count >= threshold) {
-#             ext = ext + 1
-#           }
-#         }
-#       }
-#       else if(ts[i] == 0) {
-#         zero_count = zero_count + 1
-#         if(zero_count > max_zero_count) {
-#           max_zero_count = zero_count
-#         }
-#         if(i == length(ts)) {
-#           if(max_zero_count >= threshold) {
-#             ext = ext + 1
-#           }
-#         }
-#       }
-#       else if(ts[i] >= 1 & max_zero_count >= threshold) {
-#         if(!any(ts[which(!is.na(ts[1:(i-1)]))] != 0) & first(ts) == 0) {
-#           ext = 0
-#         }
-#         else {
-#           ext = ext + 1
-#         }
-#         est = est + 1
-#         zero_count = 0
-#         max_zero_count = 0
-#       }
-#       else if(ts[i] >= 1 & max_zero_count <= threshold) {
-#         zero_count = 0
-#         max_zero_count = 0
-#       }
-#       zero_count_vec <- append(zero_count_vec, zero_count)
-#     }
-#     
-#     ext = zero_count_vec 
-#     ext[which(ext != 1)] = 0
-#     ext[1] = 0
-#     
-#     est = zero_count_vec 
-#     shifted = zero_count_vec[2:nrow(df)]
-#     est = ifelse(shifted - est[1:(nrow(df) - 1)] < 0, 1, 0) 
-#     est = c(0, est)
-#     
-#     return(data.frame(x = unique(df$x), y = unique(df$y), 
-#                       p = unique(df$p), beta = unique(df$beta), 
-#                       t = 1:nrow(df),
-#                       est = est, ext = ext))
-#     
-#   })
-#   ## bind them all 
-#   df <- bind_rows(list)
-#   
-#   ## left join to other stats
-#   all_ranges = left_join(all_ranges, df)
-#   
-#   return(all_ranges)
-# }
-
-
-
-## calculate mean shift rate and compare to mean climate velocity
-shift_params <- calculate_mean_shift_params(all_ranges = all_ranges)
-
-shift_params %>%
-  mutate(clim_velo = unique(all_ranges$shift_rate)) %>%
-  filter(parameter != "abd_centroid") %>%
-  mutate(p_beta = paste(p, beta, sep = "_")) %>%
-  ggplot(aes(x = parameter, y = shift_rate, colour = p_beta)) +
-  geom_boxplot() +
-  geom_point(aes(x = parameter, y = unique(all_ranges$shift_rate)))
-
-
-## plot ranges in each time step 
-plot_range(range_shift = all_ranges, path = "outputs/figures/range-shifts_dispersal_new")
-
-## calculate extinction and establishment rates
-# df <- calculate_ext_est(all_ranges, threshold = 5)
-# 
-# df %>%
-#   ggplot(aes(x = p, y = n_ext/t_max, colour = beta)) +
-#   geom_point(position = position_jitterdodge()) +
-#   facet_wrap(~beta) +
-#   labs(y = "Local extinction rate", x = "Synchrony") +
-#   geom_point(aes(y = mean_rate_ext), colour = "red")
-# 
-# df %>%
-#   ggplot(aes(x = p, y = n_est/t_max, colour = beta)) +
-#   geom_point(position = position_jitterdodge()) +
-#   facet_wrap(~beta) +
-#   labs(y = "Local establishment rate", x = "Synchrony") +
-#   geom_point(aes(y = mean_rate_est), colour = "red")
-
-
-df %>%
-  ggplot(aes(x = new_est)) +
-  geom_bar() +
-  theme(legend.position = "none") +
-  labs(x = "No. of routes", y = "New estabishment?")
-
-## plot range edge (5th and 95th percentile of occupied cells) vs. centre points 
-
-## calculate row of 5th and 95th percentile of occupied cells during each time step
-df <- df %>%
-  filter(Nt != 0) %>%
-  group_by(t) %>%
-  mutate(p95 = quantile(y, c(0.95)),
-         p5 = quantile(y, c(0.05))) %>%
-  ungroup() %>%
-  mutate(range_position = ifelse(y >= p95, "leading-edge",
-                                 ifelse(y <= p5, "trailing-edge", "centre")))
-
-plot(t[[1]])
-
-## calculate extinction and establishment within those cells 
-df %>%
-  gather(key = "measure", value = "count", c(n_ext, n_est)) %>%
-  mutate(measure = ifelse(measure == "n_ext", "Extinctions", "Establishments")) %>%
-  select(x, y, measure, count, range_position) %>%
-  distinct() %>%
-  ggplot(aes(x = count, fill = range_position)) +
-  geom_histogram(position = "dodge") +
-  facet_wrap(~measure) + 
-  labs(x = "No. of local events", y = "Frequency")
 

@@ -194,7 +194,7 @@ frames %>% # joins images
 
 ## make gif of range shift simulation
 ## order files by time
-files = list.files("outputs/figures/p1_b0_icp0.7_K200_d0.1_r_d-dist7_sigma0.2_shift-rate0.2_rep1", full.names = TRUE)
+files = list.files("outputs/figures/range-shift-snapshots/p1_b1_icp0.7_K200_d0.1_r_d-dist7_sigma0.2_shift-rate0.2_rep1", full.names = TRUE)
 
 t = str_split_fixed(files, "rep1/t", n = 2)[,2]
 t = str_split_fixed(t, ".png", n = 2)[,1]
@@ -209,7 +209,7 @@ frames = files %>%
 frames %>% # joins images
   image_apply(function(img) image_background(img, "white")) %>%
   image_animate(fps = 25) %>% # animates, can opt for number of loops
-  image_write(paste0("outputs/figures/didactic/white-sync.gif")) # write to current dir
+  image_write(paste0("outputs/figures/didactic/red-sync.gif")) # write to current dir
 
 
 ## make gif of cardinal range edge measurements
@@ -398,12 +398,12 @@ bbs_edges %>%
   filter(range_edge == "p95") %>%
   ggplot(aes(x = Year, y = latitude, colour = range_edge)) +
   geom_line(colour = "red") +
-  geom_smooth(method = "lm", se = F, colour = "red") +
+  geom_smooth(method = "lm", se = F, colour = "red", linewidth = 0.5) +
   labs(x = "Year", y = "Latitude", title =  "Cardinalis cardinalis") +
   geom_line(data = all_results %>% filter(genus_sp == "Cardinalis_cardinalis", year >= 1980),
             aes(x = year, y = p95), colour = "grey", inherit.aes = F) +
   geom_smooth(data = all_results %>% filter(genus_sp ==  "Cardinalis_cardinalis", year >= 1980),
-              method = "lm", aes(x = year, y = p95), inherit.aes = F, colour = "grey", se = F) +
+              method = "lm", aes(x = year, y = p95), inherit.aes = F, colour = "grey", se = F, linewidth = 0.5) +
   facet_wrap(~min, nrow = 1)  + ## this orders from west to east 
   scale_y_continuous(limits = c(27, 83)) +
   theme(strip.background = element_blank(), # Removes the background box

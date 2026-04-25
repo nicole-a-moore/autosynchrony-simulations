@@ -208,7 +208,7 @@ while(sp <= length(files)) {
   
   ## plot 
   results = xy
-  results$se_detrended = se_detrended
+  results$se_detrended = -se_detrended
   results$sd_suitability = sd_suitability
   results$suitability_trends = suitability_trends$estimate[which(suitability_trends$term == "(Intercept)")]
   
@@ -228,6 +228,14 @@ while(sp <= length(files)) {
   sp = sp + 1
   print(sp)
 }
+
+
+
+
+
+
+
+
 
   
 ##############################################

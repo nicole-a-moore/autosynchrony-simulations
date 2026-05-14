@@ -4,17 +4,20 @@ library(tidyverse)
 terraOptions(threads = 1)
 
 ## load simulation function
-source("01_simulate-range-shifts_both-edges_asymptotic.R")
+source("01_simulate-range-shifts_nochange.R")
 
 ## list all parameters to vary
-beta <- c(0.5, 1.5, 2, 2.5, 3)
+beta <-c(0, 0.5, 1, 1.5, 2, 2.5, 3)
 p <- c(0, 1)
 icp <- c(0.1, 0.7)
-d <- c(0.1, 0.2)
+d <- c(0.1)
 d_dist <- c(1,4,7)
 sigma <- c(0.2, 0.5)
 K <- c(200)
-shift_rate <- c(0.2)
+shift_rate <- c(0, 0.2)
+rep <- c(1)
+r <- c(1)
+fitness_gradient = c("asymptotic_negative", "asymptotic_zero", "linear_decline")
 
 ## create list of all combinations of parameters to vary 
 sims = expand.grid(beta = beta,
@@ -24,18 +27,16 @@ sims = expand.grid(beta = beta,
                    d_dist = d_dist,
                    sigma = sigma,
                    K = K,
-                   shift_rate = shift_rate)
+                   shift_rate = shift_rate,
+                   rep = rep,
+                   r = r, 
+                   fitness_gradient = fitness_gradient)
 
 ## pick this job's row
 task_id <- as.integer(Sys.getenv("SLURM_ARRAY_TASK_ID"))
 
 ## get this job's params
 params <- sims[task_id, ]
-
-## output directory
-outdir <- file.path(paste0("output_both-edges/raw-sims/p", params$p, "_b", params$beta, "_icp", params$icp, "_K", params$K, "_d", 
-                           params$d, "_r", params$r, "_d-dist", params$d_dist, "_sigma", params$sigma, "_shift-rate", params$shift_rate))
-dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
 ## run one simulation
 simulate_range_shifts_both_edges(
@@ -49,7 +50,8 @@ simulate_range_shifts_both_edges(
   shift_rate = params$shift_rate,
   r = 1,
   L = 2000, 
-  nrow = 300,
+  nrow = 400,
   ncol = 10,
-  path = outdir
+  rep = params$rep,
+  fitness_gradient = params$fitness_gradient
 )

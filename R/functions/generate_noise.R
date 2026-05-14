@@ -18,56 +18,37 @@ generate_noise <- function(beta, ## spectral exponent, between 0 (low autocorela
   list_colours <- list()
   x = 1
   while(x <= n_ts) {
-    
-    ## if asynchronous, generate a new random element of phase each time
-    if(p == 0) {
-      ## set a shared random element of phase:
-      randf <- runif(524288, 0, 2*pi)
-      
-      ## first, create time series with beta = 0 p = 1 to generate stable range
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis
-      n_stable = rnorm(524288, mean = 0, sd = 1) ## random numbers with 0 mean and 1 sd
-      f = 1:524288 ## frequencies
-      a_stable <- 1/(f^(0/2))*exp(1)^n_stable ### amplitudes = 1/f^beta/2 * tiny random component
-      
-      ## now create noise of specified colour & synchrony
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis
-      n = rnorm(524288, mean = 0, sd = 1) ## random numbers with 0 mean and 1 sd
-      f = 1:524288 ## frequencies
-      a <- 1/(f^(beta/2))*exp(1)^n ### amplitudes = 1/f^beta/2 * tiny random component
-    }
-    ## otherwise, just do it once 
-    else if(p == 1 & x == 1) {
+  
+    ## for the first time series  
+    if(x == 1) {
       ## set a shared random element of phase:
       randf <- runif(524288, 0, 2*pi) 
       
-      ## first, create time series with beta = 0 p = 1 to generate stable range
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis
-      n_stable = rnorm(524288, mean = 0, sd = 1) ## random numbers with 0 mean and 1 sd 
+      ## first, create time series with beta = 0 p = 1 to generate stable range 
+      ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
       f = 1:524288 ## frequencies 
-      a_stable <- 1/(f^(0/2))*exp(1)^n_stable ### amplitudes = 1/f^beta/2 * tiny random component
+      a_stable <- 1/(f^(0/2)) ### amplitudes = 1/f^beta/2 
       
       ## now create noise of specified colour & synchrony 
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis
-      n = rnorm(524288, mean = 0, sd = 1) ## random numbers with 0 mean and 1 sd 
+      ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
       f = 1:524288 ## frequencies 
-      a <- 1/(f^(beta/2))*exp(1)^n ### amplitudes = 1/f^beta/2 * tiny random component
+      a <- 1/(f^(beta/2)) ### amplitudes = 1/f^beta/2 
     }
     
     ## apply phase shift
-    phases_stable <- randf + (1-0)*runif(1, 0, 2*pi)
-    phases <- randf + (1-p)*runif(1, 0, 2*pi)
+    phases_stable <- randf + (1-0)*runif(524288, 0, 2*pi)
+    phases <- randf + (1-p)*runif(524288, 0, 2*pi)
     
     ## calculate wave coeffs and inverse dft
-    complex_stable <- a_stable*cos(phases_stable) + a_stable*sin(phases_stable) ## complex coefficients
+    complex_stable <- a_stable*(cos(phases_stable) + 1i * sin(phases_stable)) ## complex coefficients
+    noise_stable <- Re(fft(complex_stable, inverse = TRUE))[1:L1] 
+    ## inverse fast fourier transform the coefficients to get the temporal noise series
+    ## crop the noise series to first 1 - L1 points
     
-    dft_stable <- fft(complex_stable, inverse = T) ## inverse fast fourier transform the coefficients to get the temporal noise series
-    noise_stable = as.numeric(dft_stable[1:L1]) ## crop the noise series to first L - 500 points
-    
-    complex <- a*cos(phases) + a*sin(phases) ## complex coefficients
-    
-    dft <- fft(complex, inverse = T) ## inverse fast fourier transform the coefficients to get the temporal noise series
-    noise_shifting = as.numeric(dft[1:L2]) ## crop the noise series to first L - 500 points
+    complex <- a*(cos(phases) + 1i*sin(phases)) ## complex coefficients
+    noise_shifting <- Re(fft(complex, inverse = TRUE))[1:L2] 
+    ## inverse fast fourier transform the coefficients to get the temporal noise series
+    ## crop the noise series to first 1 - L2 points
     
     ## remove mean and set standard deviation:
     noise_stable <- noise_stable*1/sqrt(var(noise_stable))*sqrt(sigma^2)

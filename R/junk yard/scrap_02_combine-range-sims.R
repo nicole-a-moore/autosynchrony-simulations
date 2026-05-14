@@ -2,14 +2,17 @@
 library(tidyverse)
 
 ## make a folder to store results
-dir = "outputs/data-processed/range-shift-simulations/cluster_both-edges/sim-results"
+dir = "output_both-edges/sim-results"
 if(!dir.exists(dir)) {
   dir.create(dir, recursive = T)
 }
 
 ## go through each folder 
-paths = list.files("outputs/data-processed/range-shift-simulations/cluster_both-edges/raw-sims", full.names = T)
-folders = list.files("outputs/data-processed/range-shift-simulations/cluster_both-edges/raw-sims")
+paths = list.files("output_both-edges/asymptotic_negative/raw-sims", full.names = T)
+paths = append(paths, list.files("output_both-edges/asymptotic_zero/raw-sims", full.names = T))
+folders = list.files("output_both-edges/asymptotic_negative/raw-sims") 
+folders = append(folders, list.files("output_both-edges/asymptotic_zero/raw-sims"))
+type = str_split_fixed(str_split_fixed(paths, "output_both-edges/", 2)[,2], "/raw-sims", 2)[,1]
 
 f = 1
 while(f <= length(folders)) {
@@ -31,7 +34,7 @@ while(f <= length(folders)) {
     
     if(!is.null(nrow(all_ranges))) {
       write.csv(all_ranges, 
-                paste0(dir, "/range-shifts_", folders[f], "_rep", r, ".csv"),
+                paste0(dir, "/", type[f], "_range-shifts_", folders[f], "_rep", r, ".csv"),
                 row.names = FALSE)
     }
 

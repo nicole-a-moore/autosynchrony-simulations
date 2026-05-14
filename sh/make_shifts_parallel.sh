@@ -4,10 +4,10 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=32G
-#SBATCH --array=1-120
+#SBATCH --array=1-504
 #SBATCH --output=logs/%A_%a.out
 #SBATCH --error=logs/%A_%a.err
-#SBATCH --time=300:00:00
+#SBATCH --time=168:00:00
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user='nicole.moore@mail.mcgill.ca'
 
@@ -20,6 +20,7 @@ module load StdEnv/2020 gcc/9.3.0 udunits/2.2.28  gdal/3.5.1 r/4.2.1 netcdf/4.7.
 echo "Modules loaded."
 which R
 echo "Checking if R script exists..."
+
 ls -l run_one_sim.R
 
 echo "Running R script..."

@@ -11,21 +11,25 @@ simulate_range_shifts_both_edges <- function(p,
                                   L, # number of time steps to simulate
                                   nrow, # number of rows in species range matrix 
                                   ncol, # number of columns in species range matrix
-                                  path, # set path
-                                  sigma,
-                                  shift_rate ## set shift rate
+                                  sigma, # set standard deviation of noise
+                                  shift_rate, # set shift rate
+                                  rep, # set replicate
+                                  fitness_gradient # set shape of the fitness decline beyond range edge
 ) {
-  
-  rep = 1
-  
+
   print("Starting!")
   
   ## read in function to generate time series of noise:
-  source("functions/generate_noise.R")
+  source("functions/generate_noise_nochange.R")
+  
+  ## output directory
+  path <- file.path(paste0("output_both-edges_no-change/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+                             d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", 
+                             shift_rate, "/rep", rep))
   
   ## create folder for output 
   if(!dir.exists(path)) {
-    dir.create(path, recursive = T)
+    dir.create(path, showWarnings = FALSE, recursive = TRUE)
   }
   
   ######################################################
@@ -47,18 +51,17 @@ simulate_range_shifts_both_edges <- function(p,
   
   print(paste0("On replicate ", rep, " with parameters p", p, "_b", beta, "_icp", icp, "_K", K, "_d", d, "_r", r, "_d-dist", 
                d_dist, "_sigma", sigma, "_shift-rate", shift_rate))
-  
-  new_path = paste0(path, "/rep", rep)
-  
-  ## create subfolder 
-  if(!dir.exists(new_path)) {
-    dir.create(new_path, recursive = T)
-  }
-  
+
   t = 1 
   while(t <= L) {
     
     if(t == 1) {
+      
+      if(fitness_gradient == "asymptotic_negative") {
+        asymptote = 0.1
+      } else {
+        asymptote = 0
+      }
       
       ## cellular lattice of microcosms
       lattice_N_it = array(dim = c(nrow,ncol,L))
@@ -68,25 +71,27 @@ simulate_range_shifts_both_edges <- function(p,
       ## higher proportion dispersing = less pronounced effect of suitability gradient
       lattice_r[1:nrow,1:ncol] <- r ## start with growth rate = max growth rate 
       lattice_N_it[1:(nrow/3),1:ncol,1] <- K/2 ## start with population size = carrying capacity / 2 in 1/3 of grid
-      lattice_N_it[(nrow/3):nrow,1:ncol,1] <- 0 ## start with population size = 0 in other half 
+      lattice_N_it[is.na(lattice_N_it)] <- 0 ## start with population size = 0 in other half 
       
-      ## position optimum climatic conditions as row 20 on the lattice (Emax)
-      opt = 20
-      lattice_E_it[opt,1:10] = Emax + 0.05
-
-      ## assume that conditions decline sigmoidally away from this optimum in both directions
-      lattice_E_it[1:(opt-1),] = rev((Emax + 0.05)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
-      lattice_E_it[(opt+1):nrow,] = (Emax + 0.05)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
-      #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
-     
-      # ## position optimum climatic conditions as row 20 on the lattice (Emax)
-      # opt = 20
-      # lattice_E_it[opt,1:10] = Emax 
-      # 
-      # ## assume that conditions decline linearly away from this optimum in both directions
-      # lattice_E_it[(opt+1):nrow,] = (1:length((opt+1):nrow)*-0.1 + Emax)[1:(nrow-opt)]
-      # lattice_E_it[1:(opt-1),] = rev((1:length(1:(opt-1))*-0.1 + Emax)[1:(opt-1)])
-      # #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+      ## position optimum climatic conditions as row 100 on the lattice (Emax)
+      opt = 100
+      lattice_E_it[opt,1:10] = Emax + asymptote
+      
+      if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+        ## assume that conditions decline sigmoidally away from this optimum in both directions
+        lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+        lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+        #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+      }
+      else if(fitness_gradient == "linear_decline") {
+        ## make conditions decline linearly beginning 50 cells from optimum
+        lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+        lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+        
+        lattice_E_it[(opt+50):nrow,] = (1:length((opt+50):nrow)*-0.001 + lattice_E_it[(opt+50):nrow,])
+        lattice_E_it[1:(opt-50),] = rev(1:(opt-50)*-0.001) + lattice_E_it[1:(opt-50),] 
+        #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+      }
       
       ## replicate latitudinal gradient L times 
       lattice_E_it_array <- replicate(L, lattice_E_it)
@@ -101,34 +106,44 @@ simulate_range_shifts_both_edges <- function(p,
           step = floor(shift_rate*q)
           new_opt = opt + step
           
-          ## shift optimum by "step"
-          ## shift the optimum climatic conditions on the lattice
-          ## assume that conditions decline sigmoidally away from this optimum in both directions
+          if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+            #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+            lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+            lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+            lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+            #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q])
+          }
+          else if(fitness_gradient == "linear_decline") {
+            ## make conditions decline linearly beginning 50 cells from optimum
+            lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+            lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+            lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+            
+            if((new_opt+50) > nrow) {
+              lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:length((new_opt-50))*-0.001)) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+            }
+            else {
+              lattice_E_it_array[(new_opt+50):nrow,,(q+500)] = (1:length((new_opt+50):nrow)*-0.001 + lattice_E_it_array[(new_opt+50):nrow,,(q+500)])
+              lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:(new_opt-50))*-0.001) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+              #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q+500])
+            }
+          }
           
-          # ## position optimum climatic conditions as row 20 on the lattice (Emax)
-          # opt = 20
-          # lattice_E_it_array[new_opt,1:10,(q+500)] = Emax 
-          # 
-          # ## assume that conditions decline linearly away from this optimum in both directions
-          # lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (1:length((new_opt+1):nrow)*-0.1 + Emax)[1:(nrow-new_opt)]
-          # lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((1:length(1:(new_opt-1))*-0.1 + Emax)[1:(new_opt-1)])
-          
-          #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
-          lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + 0.05)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
-          lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + 0.05)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
-          lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + 0.05
-          #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q])
         }
         ## otherwise
         else {
           step = floor(shift_rate*q)
           new_opt = opt + step
-
-          ## assume that conditions decline sigmoidally away from this optimum in both directions
-          lattice_E_it_array[1:nrow,,(q+500)] = rev((Emax + 0.05)*((1:new_opt)^s / ((1:new_opt)^s + h^s))[1:nrow])
-          # plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,(q+500)])
           
-          #lattice_E_it_array[1:nrow,,(q+500)] = rev((1:length(1:new_opt)*-0.1 + Emax)[1:nrow])
+          if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+            ## assume that conditions decline sigmoidally away from this optimum in both directions
+            lattice_E_it_array[1:nrow,,(q+500)] = rev((Emax + asymptote)*((1:new_opt)^s / ((1:new_opt)^s + h^s))[1:nrow])
+            # plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,(q+500)])
+            
+          }
+          else if(fitness_gradient == "linear_decline") {
+            lattice_E_it_array[1:nrow,,(q+500)] = rev((1:length(1:new_opt)*-0.001 + Emax)[1:nrow])
+          }
           
         }
         
@@ -136,116 +151,13 @@ simulate_range_shifts_both_edges <- function(p,
       }
       #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
       
-      
-      # # make plot of r versus row for didactic figure
-      # df = data.frame(Row = 1:nrow, r = lattice_E_it_array[1:nrow,1,1], r2 = lattice_E_it_array[1:nrow,1,550],
-      #                 r3 = lattice_E_it_array[1:nrow,1,600], r4 = lattice_E_it_array[1:nrow,1,650],
-      #                 r5 = lattice_E_it_array[1:nrow,1,700])
-      # gg = df %>%
-      #   ggplot(aes(x = Row, y = r)) +
-      #   geom_line() +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank()) +
-      #   scale_y_continuous(expand = c(0,0.1), breaks = c(0, 0.25, 0.50, 0.75, 1), labels = c("0.0", 0.25, "0.50", 0.75, "1.0"))+
-      #   scale_x_continuous(expand = c(0, 0.1), labels = c(0, 100, 200, 300), breaks =c(0, 100, 200, 300)) +
-      #   geom_line(aes(y = r2), colour = "grey") +
-      #   geom_line(aes(y = r3), colour = "lightgrey", alpha = 0.7)+
-      #   geom_line(aes(y = r4), colour = "lightgrey", alpha = 0.4)+
-      #   geom_line(aes(y = r5), colour = "lightgrey", alpha = 0.1)
-      # 
-      # 
-      #   ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows.png", height = 2, width = 9)
-
-      
-      # ## make plot of r during first time period 
-      # ras = rast(lattice_E_it_array[,,1])
-      # plot(ras)
-      # 
-      # gg = ras %>%
-      #   ggplot() +
-      #   geom_spatraster(data = ras) +
-      #   theme_bw() +
-      #   scale_fill_viridis_c() +
-      #   labs(fill = "r") +
-      #   theme_void()
-      #   
-      # ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-grid.png", width = 2, height = 9)
-      
-      ## make growth rate plateau at -0.05
-      #lattice_E_it = lattice_E_it - 0.05
-      #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
-      #max(lattice_E_it)
-      #min(lattice_E_it)
-      
-      ## get distance where r = 0 
-      # first(which(lattice_E_it[,1] <= 0))
+      ## add the asymptote 
+      lattice_E_it_array = lattice_E_it_array - asymptote
+      #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
       
       ## create noise time series for each cell, L time steps long
       lattice_ac_it = array(dim = c(nrow,ncol,L))
       
-      # generate noise of given synchrony and autocorrelation
-      noise <- generate_noise(beta = beta,
-                              p = p,
-                              n_ts = nrow*ncol, ## number of cells
-                              L1 = 500,
-                              L2 = L - 500,
-                              sigma = sigma)
-      
-      # # make plot of noise
-      # df = data.frame(t = 1:2000, Noise = unlist(noise[[1]]))
-      # 
-      # n = df %>%
-      #   ggplot(aes(x = t, y = Noise)) +
-      #   geom_line(linewidth = 0.1) +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #         axis.line.x = element_line(), axis.line.y = element_line(),
-      #         panel.background = element_rect(fill = "transparent", colour = NA),
-      #         plot.background = element_rect(fill = "transparent", colour = NA),
-      #         legend.background = element_rect(fill = "transparent"), 
-      #         legend.box.background = element_rect(fill = "transparent"))+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(n, path = "outputs/figures/didactic", filename = "noise-across-time.png", height = 2, width = 4.5)
-      # 
-      # ## make plot of r across time
-      # df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000])
-      # 
-      # r_plot = df %>%
-      #   ggplot(aes(x = t, y = r)) +
-      #   geom_line(linewidth = 0.3) +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #         axis.line.x = element_line(), axis.line.y = element_line(),
-      #         panel.background = element_rect(fill = "transparent", colour = NA),
-      #         plot.background = element_rect(fill = "transparent", colour = NA),
-      #         legend.background = element_rect(fill = "transparent"), 
-      #         legend.box.background = element_rect(fill = "transparent"))+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(r_plot, path = "outputs/figures/didactic", filename = "r-across-time.png", height = 2, width = 4.5)
-      # 
-      #   ## make plot of r across time
-      #   df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000] + unlist(noise[[1]]))
-      # 
-      # r_noise_plot = df %>%
-      #     ggplot(aes(x = t, y = r)) +
-      #     geom_line(linewidth = 0.1) +
-      #     theme_bw()+
-      #     theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #           axis.line.x = element_line(), axis.line.y = element_line(),
-      #           panel.background = element_rect(fill = "transparent", colour = NA),
-      #           plot.background = element_rect(fill = "transparent", colour = NA),
-      #           legend.background = element_rect(fill = "transparent"), 
-      #           legend.box.background = element_rect(fill = "transparent")) +
-      #   labs(y = "r plus noise")+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(r_noise_plot, path = "outputs/figures/didactic", filename = "r-noise-across-time.png", height = 2, width = 4.5)
-
       ## verify the degree of autocorrelation and synchrony: 
       ## calculate mean measured spectral exponent for each time series
       beta_star =  mean(sapply(noise[[2]], cbind))
@@ -283,9 +195,13 @@ simulate_range_shifts_both_edges <- function(p,
       #plot(x = 1:2000, y = lattice_r_array[150,1,1:2000])
       
       ## save environmental array as raster
-      filename =  paste0("output_both-edges/env-grids/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                         d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
-      writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+      # grid_path = paste0("output_both-edges_no-change/", fitness_gradient, "/env-grids")
+      # if(!dir.exists(grid_path)) {
+      #   dir.create(grid_path)
+      # }
+      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+      #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
+      #writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
       
       ## get rid of unnecessary objects 
       rm("noise", "diffs","lattice_ac_it", "ts_all", "lattice_E_it_array")
@@ -309,8 +225,9 @@ simulate_range_shifts_both_edges <- function(p,
     pts$shift_rate = shift_rate
     pts$N_global = sum(lattice_N_it[,,t])
     pts$N_ext_local = length(which(lattice_N_it[,,t] == 0))
+    pts$fitness_gradient = fitness_gradient
     
-    write.csv(pts, paste0(new_path, "/range-shift_t", t, ".csv"), 
+    write.csv(pts, paste0(path, "/range-shift_t", t, ".csv"), 
               row.names = FALSE)
     
     ## get grid of growth rates at time t
@@ -427,13 +344,13 @@ simulate_range_shifts_both_edges <- function(p,
   #### ORGANIZE OUTPUT INTO A SINGLE FILE ####
   ############################################
   ## make a folder to store results
-  dir = "output_both-edges/sim-results"
+  dir = paste0("output_both-edges_no-change/", fitness_gradient, "/sim-results")
   if(!dir.exists(dir)) {
     dir.create(dir, recursive = T)
   }
   
   ## get list of output files 
-  files = list.files(new_path, full.names = T)
+  files = list.files(path, full.names = T)
   
   all_ranges = c()
   i=1
@@ -445,7 +362,9 @@ simulate_range_shifts_both_edges <- function(p,
   if(!is.null(nrow(all_ranges))) {
     write.csv(all_ranges, 
               paste0(dir, "/range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                           d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate, "_rep", r, ".csv"),
+                     d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, 
+                     "_shift-rate", shift_rate, "_grad-", fitness_gradient,
+                     "_rep", rep, ".csv"),
               row.names = FALSE)
   }
   

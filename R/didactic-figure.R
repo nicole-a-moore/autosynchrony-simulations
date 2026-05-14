@@ -3,7 +3,7 @@ library(tidyverse)
 theme_set(theme_bw())
 
 ## source function for generating noise 
-source("R/functions/generate_noise_plotting.R")
+source("R/functions/generate_noise.R")
 
 ## generate two time series 
 beta_0 = generate_noise(beta = 0,
@@ -166,4 +166,505 @@ asynchrony_plot = beta_1_async_df1 %>%
 
 ggsave(asynchrony_plot, width = 3, height = 2, path = "outputs/figures/didactic", filename = "asynchrony_plot.png")
 ggsave(synchrony_plot, width = 3, height = 2, path = "outputs/figures/didactic", filename = "synchrony_plot.png")
+
+
+
+## figure explaining simulation 
+## parameters that specify shape of latitudinal variation in intrinsic rate of increase (r)
+## shape is sigmoidal, as was done in Mustin et al. 2013
+h = 20 ## half-saturation constant; defines the distance at which Eit = 0.5
+s = -3 ## shape parameter; defines direction (negative = negative slope) and shape (s > 1 gives signmoid)
+Emax = r ## set Emax to max r
+
+L = 2000
+rnow = 400
+ncol = 10
+r = 1
+beta = 0
+sigma = 0.2
+K = 200
+shift_rate = 0.2
+
+## count number of populations:
+n_pops = nrow*ncol # number of grid cells
+
+fitness_gradient = "asymptotic_negative"
+
+make_plot <- function(fitness_gradient) {
+  
+  if(fitness_gradient == "asymptotic_negative") {
+    asymptote = 0.1
+  } else {
+    asymptote = 0
+  }
+  
+  ## cellular lattice of microcosms
+  lattice_N_it = array(dim = c(nrow,ncol,L))
+  lattice_r = matrix(ncol = ncol, nrow = nrow)
+  lattice_E_it = matrix(ncol = ncol, nrow = nrow)
+  
+  ## higher proportion dispersing = less pronounced effect of suitability gradient
+  lattice_r[1:nrow,1:ncol] <- r ## start with growth rate = max growth rate 
+  lattice_N_it[1:(nrow/3),1:ncol,1] <- K/2 ## start with population size = carrying capacity / 2 in 1/3 of grid
+  lattice_N_it[is.na(lattice_N_it)] <- 0 ## start with population size = 0 in other half 
+  
+  ## position optimum climatic conditions as row 100 on the lattice (Emax)
+  opt = 100
+  lattice_E_it[opt,1:10] = Emax + asymptote
+  
+  if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+    ## assume that conditions decline sigmoidally away from this optimum in both directions
+    lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+    lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+    #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+  }
+  else if(fitness_gradient == "linear_decline") {
+    ## make conditions decline linearly beginning 50 cells from optimum
+    lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+    lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+    
+    lattice_E_it[(opt+50):nrow,] = (1:length((opt+50):nrow)*-0.001 + lattice_E_it[(opt+50):nrow,])
+    lattice_E_it[1:(opt-50),] = rev(1:(opt-50)*-0.001) + lattice_E_it[1:(opt-50),] 
+    #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+  }
+  
+  ## replicate latitudinal gradient L times 
+  lattice_E_it_array <- replicate(L, lattice_E_it)
+  
+  ## after stable period of 500 time steps, shift climate optimum by shift_rate 
+  #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1])
+  q = 1
+  new_opt = 0
+  while(q <= (L-500)) {
+    ## if optimum is still on grid
+    if(new_opt < (nrow-1)) {
+      step = floor(shift_rate*q)
+      new_opt = opt + step
+      
+      if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+        #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+        lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+        lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+        lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+        #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q])
+      }
+      else if(fitness_gradient == "linear_decline") {
+        ## make conditions decline linearly beginning 50 cells from optimum
+        lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+        lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+        lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+        
+        if((new_opt+50) > nrow) {
+          lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:length((new_opt-50))*-0.001)) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+        }
+        else {
+          lattice_E_it_array[(new_opt+50):nrow,,(q+500)] = (1:length((new_opt+50):nrow)*-0.001 + lattice_E_it_array[(new_opt+50):nrow,,(q+500)])
+          lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:(new_opt-50))*-0.001) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+          #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q+500])
+        }
+      }
+      
+    }
+    ## otherwise
+    else {
+      step = floor(shift_rate*q)
+      new_opt = opt + step
+      
+      if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+        ## assume that conditions decline sigmoidally away from this optimum in both directions
+        lattice_E_it_array[1:nrow,,(q+500)] = rev((Emax + asymptote)*((1:new_opt)^s / ((1:new_opt)^s + h^s))[1:nrow])
+        # plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,(q+500)])
+        
+      }
+      else if(fitness_gradient == "linear_decline") {
+        lattice_E_it_array[1:nrow,,(q+500)] = rev((1:length(1:new_opt)*-0.001 + Emax)[1:nrow])
+      }
+      
+    }
+    
+    q = q + 1
+  }
+  #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
+  
+  ## add the asymptote 
+  lattice_E_it_array = lattice_E_it_array - asymptote
+  #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
+  
+  # make plot of r versus row for didactic figure
+  df = data.frame(Row = 1:nrow, r = lattice_E_it_array[1:nrow,1,1], r2 = lattice_E_it_array[1:nrow,1,550],
+                  r3 = lattice_E_it_array[1:nrow,1,600], r4 = lattice_E_it_array[1:nrow,1,650],
+                  r5 = lattice_E_it_array[1:nrow,1,700])
+  gg = df %>%
+    ggplot(aes(x = Row, y = r)) +
+    geom_line() +
+    theme_bw()+
+    theme(panel.grid = element_blank(), panel.border = element_blank()) +
+    scale_y_continuous(expand = c(0,0.1), breaks = c(0, 0.25, 0.50, 0.75, 1), labels = c("0.0", 0.25, "0.50", 0.75, "1.0"))+
+    scale_x_continuous(expand = c(0, 0.1), labels = c(0, 100, 200, 300), breaks =c(0, 100, 200, 300)) +
+    geom_line(aes(y = r2), colour = "grey") +
+    geom_line(aes(y = r3), colour = "lightgrey", alpha = 0.7)+
+    geom_line(aes(y = r4), colour = "lightgrey", alpha = 0.4)+
+    geom_line(aes(y = r5), colour = "lightgrey", alpha = 0.1) +
+    coord_flip()
+
+  ## make plot of r during first time period
+  ras = rast(lattice_E_it_array[,,1])
+  #plot(ras)
+  
+  gg2 = ras %>%
+    ggplot() +
+    geom_spatraster(data = ras) +
+    theme_bw() +
+    scale_fill_viridis_c() +
+    labs(fill = "r") +
+    theme_void()
+  
+  # generate noise of given synchrony and autocorrelation
+  noise <- generate_noise_nochange(beta = 1,
+                                   p = 1,
+                                   n_ts = 1, ## number of cells
+                                   L = 2000,
+                                   sigma = 0.2)
+  ## make version with higher sd
+  noise = unlist(noise[[1]][[1]])
+  noise_sd = noise*1/sqrt(var(noise))*sqrt(0.5^2)
+  
+  # make plot of noise
+  df = data.frame(t = 1:2000, Noise = noise, Noise2 = noise_sd)
+  
+  n = df %>%
+    ggplot(aes(x = t, y = Noise)) +
+    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
+    geom_line(inherit.aes = F, aes(x = t, y = Noise2), linewidth = 0.1, colour = "grey") +
+    geom_line(linewidth = 0.1) +
+    theme_bw()+
+    theme(panel.grid = element_blank(), panel.border = element_blank(),
+          axis.line.x = element_line(), axis.line.y = element_line(),
+          panel.background = element_rect(fill = "transparent", colour = NA),
+          plot.background = element_rect(fill = "transparent", colour = NA),
+          legend.background = element_rect(fill = "transparent"),
+          legend.box.background = element_rect(fill = "transparent"))
+  
+  ## make plot of r across time
+  df = data.frame(t = 1:2000, r = lattice_E_it_array[150,1,1:2000])
+  
+  r_plot = df %>%
+    ggplot(aes(x = t, y = r)) +
+    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
+    geom_line(linewidth = 0.3) +
+    theme_bw()+
+    theme(panel.grid = element_blank(), panel.border = element_blank(),
+          axis.line.x = element_line(), axis.line.y = element_line(),
+          panel.background = element_rect(fill = "transparent", colour = NA),
+          plot.background = element_rect(fill = "transparent", colour = NA),
+          legend.background = element_rect(fill = "transparent"),
+          legend.box.background = element_rect(fill = "transparent"))+
+    scale_y_continuous(limits = c(-0.5, 1.5))
+
+
+    ## make plot of r across time
+    df = data.frame(t = 1:2000, r = lattice_E_it_array[150,1,1:2000] + noise, r2 = lattice_E_it_array[150,1,1:2000] + noise_sd)
+
+  r_noise_plot = df %>%
+      ggplot(aes(x = t, y = r)) +
+    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
+    geom_line(inherit.aes = F, aes(x = t, y = r2), linewidth = 0.1, colour = "grey") +
+      geom_line(linewidth = 0.1) +
+      theme_bw()+
+      theme(panel.grid = element_blank(), panel.border = element_blank(),
+            axis.line.x = element_line(), axis.line.y = element_line(),
+            panel.background = element_rect(fill = "transparent", colour = NA),
+            plot.background = element_rect(fill = "transparent", colour = NA),
+            legend.background = element_rect(fill = "transparent"),
+            legend.box.background = element_rect(fill = "transparent")) +
+    labs(y = "r plus noise")+
+    scale_y_continuous(limits = c(-0.5, 1.5))
+
+  return(list(gg, gg2, n, r_plot, r_noise_plot))
+}
+
+## plot r fitness gradients 
+plots = make_plot(fitness_gradient = "asymptotic_negative")
+
+## save plots for asymptotic negative graident
+ggsave(plots[[1]], path = "outputs/figures/didactic", filename = "r-across-rows_asymptotic-negative.png", width = 2, height = 9)
+ggsave(plots[[2]], path = "outputs/figures/didactic", filename = "r-across-grid_asymptotic-negative.png", width = 2, height = 9)
+ggsave(plots[[3]], path = "outputs/figures/didactic", filename = "noise-across-time_asymptotic-negative.png", height = 2, width = 4.5)
+ggsave(plots[[4]], path = "outputs/figures/didactic", filename = "r-across-time_asymptotic-negative.png", height = 2, width = 4.5)
+ggsave(plots[[5]], path = "outputs/figures/didactic", filename = "r-noise-across-time_asymptotic-negative.png", height = 2, width = 4.5)
+
+p = make_plot(fitness_gradient = "asymptotic_zero")
+plot(p[[2]])
+p = make_plot(fitness_gradient = "linear_decline")
+plot(p[[2]])
+
+
+make_plot_all_gradients <- function(fitness_gradient) {
+  
+  grads = c("asymptotic_negative", "asymptotic_zero", "linear_decline")
+  
+  df_all <- c()
+  grad = 1
+  while(grad <= length(grads)) {
+    
+    fitness_gradient = grads[grad]
+    
+    if(fitness_gradient == "asymptotic_negative") {
+      asymptote = 0.1
+    } else {
+      asymptote = 0
+    }
+    
+    ## cellular lattice of microcosms
+    lattice_N_it = array(dim = c(nrow,ncol,L))
+    lattice_r = matrix(ncol = ncol, nrow = nrow)
+    lattice_E_it = matrix(ncol = ncol, nrow = nrow)
+    
+    ## higher proportion dispersing = less pronounced effect of suitability gradient
+    lattice_r[1:nrow,1:ncol] <- r ## start with growth rate = max growth rate 
+    lattice_N_it[1:(nrow/3),1:ncol,1] <- K/2 ## start with population size = carrying capacity / 2 in 1/3 of grid
+    lattice_N_it[is.na(lattice_N_it)] <- 0 ## start with population size = 0 in other half 
+    
+    ## position optimum climatic conditions as row 100 on the lattice (Emax)
+    opt = 100
+    lattice_E_it[opt,1:10] = Emax + asymptote
+    
+    if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+      ## assume that conditions decline sigmoidally away from this optimum in both directions
+      lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+      lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+      #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+    }
+    else if(fitness_gradient == "linear_decline") {
+      ## make conditions decline linearly beginning 50 cells from optimum
+      lattice_E_it[1:(opt-1),] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(opt-1)])
+      lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
+      
+      lattice_E_it[(opt+50):nrow,] = (1:length((opt+50):nrow)*-0.001 + lattice_E_it[(opt+50):nrow,])
+      lattice_E_it[1:(opt-50),] = rev(1:(opt-50)*-0.001) + lattice_E_it[1:(opt-50),] 
+      #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+    }
+    
+    ## replicate latitudinal gradient L times 
+    lattice_E_it_array <- replicate(L, lattice_E_it)
+    
+    ## after stable period of 500 time steps, shift climate optimum by shift_rate 
+    #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1])
+    q = 1
+    new_opt = 0
+    while(q <= (L-500)) {
+      ## if optimum is still on grid
+      if(new_opt < (nrow-1)) {
+        step = floor(shift_rate*q)
+        new_opt = opt + step
+        
+        if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+          #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
+          lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+          lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+          lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+          #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q])
+        }
+        else if(fitness_gradient == "linear_decline") {
+          ## make conditions decline linearly beginning 50 cells from optimum
+          lattice_E_it_array[1:(new_opt-1),,(q+500)] = rev((Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(new_opt-1)])
+          lattice_E_it_array[(new_opt+1):nrow,,(q+500)] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-new_opt)]
+          lattice_E_it_array[new_opt,1:10,(q+500)] = Emax + asymptote
+          
+          if((new_opt+50) > nrow) {
+            lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:length((new_opt-50))*-0.001)) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+          }
+          else {
+            lattice_E_it_array[(new_opt+50):nrow,,(q+500)] = (1:length((new_opt+50):nrow)*-0.001 + lattice_E_it_array[(new_opt+50):nrow,,(q+500)])
+            lattice_E_it_array[1:(new_opt-50),,(q+500)] = rev((1:(new_opt-50))*-0.001) + lattice_E_it_array[1:(new_opt-50),,(q+500)] 
+            #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,q+500])
+          }
+        }
+        
+      }
+      ## otherwise
+      else {
+        step = floor(shift_rate*q)
+        new_opt = opt + step
+        
+        if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
+          ## assume that conditions decline sigmoidally away from this optimum in both directions
+          lattice_E_it_array[1:nrow,,(q+500)] = rev((Emax + asymptote)*((1:new_opt)^s / ((1:new_opt)^s + h^s))[1:nrow])
+          # plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,(q+500)])
+          
+        }
+        else if(fitness_gradient == "linear_decline") {
+          lattice_E_it_array[1:nrow,,(q+500)] = rev((1:length(1:new_opt)*-0.001 + Emax)[1:nrow])
+        }
+        
+      }
+      
+      q = q + 1
+    }
+    #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
+    
+    ## add the asymptote 
+    lattice_E_it_array = lattice_E_it_array - asymptote
+    #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
+    
+    # make plot of r versus row for didactic figure
+    df = data.frame(Row = 1:nrow, r = lattice_E_it_array[1:nrow,1,1], r2 = lattice_E_it_array[1:nrow,1,550],
+                    r3 = lattice_E_it_array[1:nrow,1,600], r4 = lattice_E_it_array[1:nrow,1,650],
+                    r5 = lattice_E_it_array[1:nrow,1,700],
+                    fitness_gradient = fitness_gradient)
+    
+    df_all = rbind(df_all, df)
+    
+    grad = grad + 1
+  }
+  
+  gg = df_all %>%
+    ggplot(aes(x = Row, y = r, group = fitness_gradient)) +
+    geom_hline(yintercept = 0, colour = "grey", linetype = "dashed") +
+    geom_hline(yintercept = -0.1, colour = "grey", linetype = "dashed") +
+    geom_line() +
+    theme_bw() +
+    theme(panel.grid = element_blank(), panel.border = element_blank()) +
+    scale_y_continuous(expand = c(0, 0.1), breaks = c(0, 0.25, 0.50, 0.75, 1), labels = c("0.0", 0.25, "0.50", 0.75, "1.0")) +
+    scale_x_continuous(expand = c(0.1, 0.1), labels = c(0, 100, 200, 300, 400), breaks = c(0, 100, 200, 300, 400)) 
+  # +
+  #   geom_line(aes(y = r2, group = fitness_gradient), colour = "grey") +
+  #   geom_line(aes(y = r3, group = fitness_gradient), colour = "lightgrey", alpha = 0.7)+
+  #   geom_line(aes(y = r4, group = fitness_gradient), colour = "lightgrey", alpha = 0.4)+
+  #   geom_line(aes(y = r5, group = fitness_gradient), colour = "lightgrey", alpha = 0.1)
+  # 
+  return(gg)
+}
+
+gg = make_plot_all_gradients()
+
+ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows_all-fitness-gradients.png", height = 2, width = 9)
+
+
+
+
+
+
+
+
+
+
+## create noise time series for each cell, L time steps long
+lattice_ac_it = array(dim = c(nrow,ncol,L))
+
+# generate noise of given synchrony and autocorrelation
+noise <- generate_noise_nochange(beta = beta,
+                                 p = p,
+                                 n_ts = nrow*ncol, ## number of cells
+                                 L = 2000,
+                                 sigma = sigma)
+
+# # make plot of noise
+# df = data.frame(t = 1:2000, Noise = unlist(noise[[1]][[3]]))
+# 
+# n = df %>%
+#   ggplot(aes(x = t, y = Noise)) +
+#   geom_line(linewidth = 0.1) +
+#   theme_bw()+
+#   theme(panel.grid = element_blank(), panel.border = element_blank(),
+#         axis.line.x = element_line(), axis.line.y = element_line(),
+#         panel.background = element_rect(fill = "transparent", colour = NA),
+#         plot.background = element_rect(fill = "transparent", colour = NA),
+#         legend.background = element_rect(fill = "transparent"),
+#         legend.box.background = element_rect(fill = "transparent"))
+
+# 
+#   ggsave(n, path = "outputs/figures/didactic", filename = "noise-across-time.png", height = 2, width = 4.5)
+# 
+# ## make plot of r across time
+# df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000])
+# 
+# r_plot = df %>%
+#   ggplot(aes(x = t, y = r)) +
+#   geom_line(linewidth = 0.3) +
+#   theme_bw()+
+#   theme(panel.grid = element_blank(), panel.border = element_blank(),
+#         axis.line.x = element_line(), axis.line.y = element_line(),
+#         panel.background = element_rect(fill = "transparent", colour = NA),
+#         plot.background = element_rect(fill = "transparent", colour = NA),
+#         legend.background = element_rect(fill = "transparent"), 
+#         legend.box.background = element_rect(fill = "transparent"))+
+#   scale_y_continuous(limits = c(-0.5, 1.5))
+# 
+# 
+#   ggsave(r_plot, path = "outputs/figures/didactic", filename = "r-across-time.png", height = 2, width = 4.5)
+# 
+#   ## make plot of r across time
+#   df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000] + unlist(noise[[1]]))
+# 
+# r_noise_plot = df %>%
+#     ggplot(aes(x = t, y = r)) +
+#     geom_line(linewidth = 0.1) +
+#     theme_bw()+
+#     theme(panel.grid = element_blank(), panel.border = element_blank(),
+#           axis.line.x = element_line(), axis.line.y = element_line(),
+#           panel.background = element_rect(fill = "transparent", colour = NA),
+#           plot.background = element_rect(fill = "transparent", colour = NA),
+#           legend.background = element_rect(fill = "transparent"), 
+#           legend.box.background = element_rect(fill = "transparent")) +
+#   labs(y = "r plus noise")+
+#   scale_y_continuous(limits = c(-0.5, 1.5))
+# 
+# 
+#   ggsave(r_noise_plot, path = "outputs/figures/didactic", filename = "r-noise-across-time.png", height = 2, width = 4.5)
+
+## verify the degree of autocorrelation and synchrony: 
+## calculate mean measured spectral exponent for each time series
+beta_star =  mean(sapply(noise[[2]], cbind))
+
+## measure cross correlation:
+## first-difference the time series values
+ts_all <- data.frame(sapply(noise[[1]], cbind))
+diffs <- ts_all[2:(nrow(ts_all)-1),] - ts_all[1:(nrow(ts_all)-2),]
+
+cors <- c()
+i=1
+while(i <= ncol(diffs)) {
+  for(n in ncol(diffs)) {
+    if(n != i) {
+      cors <- append(cors, cor(diffs[,i], diffs[,n], method = 'pearson'))
+    }
+  }
+  i = i + 1
+}
+p_star = mean(cors)
+
+## assign noise to each cell in the lattice
+df <- data.frame(sapply(noise[[1]], cbind))
+n = 1
+for(a in 1:nrow) {
+  for(b in 1:ncol) {
+    lattice_ac_it[a,b,1:L] <- df[,n]
+    n = n + 1
+  }
+}
+
+## let noise affect r for each cell in the lattice
+lattice_r_array = (lattice_E_it_array + lattice_ac_it)
+#plot(x = 1:nrow, y = lattice_r_array[1:nrow,1,500])
+#plot(x = 1:2000, y = lattice_r_array[150,1,1:2000])
+
+## save environmental array as raster
+# grid_path = paste0("output_both-edges_no-change/", fitness_gradient, "/env-grids")
+# if(!dir.exists(grid_path)) {
+#   dir.create(grid_path)
+# }
+# filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+#                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
+#writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+
+
+
+
+
+
+
+
+
+
 

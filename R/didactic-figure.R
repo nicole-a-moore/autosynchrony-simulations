@@ -190,7 +190,7 @@ n_pops = nrow*ncol # number of grid cells
 
 fitness_gradient = "asymptotic_negative"
 
-make_plot <- function(fitness_gradient) {
+make_plot <- function(fitness_gradient, row) {
   
   if(fitness_gradient == "asymptotic_negative") {
     asymptote = 0.1
@@ -296,15 +296,15 @@ make_plot <- function(fitness_gradient) {
                   r5 = lattice_E_it_array[1:nrow,1,700])
   gg = df %>%
     ggplot(aes(x = Row, y = r)) +
-    geom_line() +
     theme_bw()+
     theme(panel.grid = element_blank(), panel.border = element_blank()) +
     scale_y_continuous(expand = c(0,0.1), breaks = c(0, 0.25, 0.50, 0.75, 1), labels = c("0.0", 0.25, "0.50", 0.75, "1.0"))+
     scale_x_continuous(expand = c(0, 0.1), labels = c(0, 100, 200, 300), breaks =c(0, 100, 200, 300)) +
-    geom_line(aes(y = r2), colour = "grey") +
-    geom_line(aes(y = r3), colour = "lightgrey", alpha = 0.7)+
-    geom_line(aes(y = r4), colour = "lightgrey", alpha = 0.4)+
-    geom_line(aes(y = r5), colour = "lightgrey", alpha = 0.1) +
+    geom_line(aes(y = r5), colour = "lightgrey", alpha = 0.1, linewidth = 1)+
+    geom_line(aes(y = r4), colour = "lightgrey", alpha = 0.4, linewidth = 1)+
+    geom_line(aes(y = r3), colour = "lightgrey", alpha = 0.7, linewidth = 1)+
+    geom_line(aes(y = r2), colour = "grey", linewidth = 1) +
+    geom_line(linewidth = 1) +
     coord_flip()
 
   ## make plot of r during first time period
@@ -334,24 +334,25 @@ make_plot <- function(fitness_gradient) {
   
   n = df %>%
     ggplot(aes(x = t, y = Noise)) +
-    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
-    geom_line(inherit.aes = F, aes(x = t, y = Noise2), linewidth = 0.1, colour = "grey") +
-    geom_line(linewidth = 0.1) +
+    geom_hline(yintercept = 0, colour = "grey", linetype = "dashed") +
+    geom_line(inherit.aes = F, aes(x = t, y = Noise2), linewidth = 0.2, colour = "darkgrey") +
+    geom_line(linewidth = 0.2) +
     theme_bw()+
     theme(panel.grid = element_blank(), panel.border = element_blank(),
           axis.line.x = element_line(), axis.line.y = element_line(),
           panel.background = element_rect(fill = "transparent", colour = NA),
           plot.background = element_rect(fill = "transparent", colour = NA),
           legend.background = element_rect(fill = "transparent"),
-          legend.box.background = element_rect(fill = "transparent"))
+          legend.box.background = element_rect(fill = "transparent")) +
+    labs(y = "Noise")
   
   ## make plot of r across time
-  df = data.frame(t = 1:2000, r = lattice_E_it_array[150,1,1:2000])
+  df = data.frame(t = 1:2000, r = lattice_E_it_array[row,1,1:2000])
   
   r_plot = df %>%
     ggplot(aes(x = t, y = r)) +
-    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
-    geom_line(linewidth = 0.3) +
+    geom_hline(yintercept = 0, colour = "grey", linetype = "dashed") +
+    geom_line(linewidth = 0.5) +
     theme_bw()+
     theme(panel.grid = element_blank(), panel.border = element_blank(),
           axis.line.x = element_line(), axis.line.y = element_line(),
@@ -363,13 +364,13 @@ make_plot <- function(fitness_gradient) {
 
 
     ## make plot of r across time
-    df = data.frame(t = 1:2000, r = lattice_E_it_array[150,1,1:2000] + noise, r2 = lattice_E_it_array[150,1,1:2000] + noise_sd)
+    df = data.frame(t = 1:2000, r = lattice_E_it_array[row,1,1:2000] + noise, r2 = lattice_E_it_array[row,1,1:2000] + noise_sd)
 
   r_noise_plot = df %>%
       ggplot(aes(x = t, y = r)) +
-    geom_hline(yintercept = 0, linewidth = 0.1, colour = "darkgrey") +
-    geom_line(inherit.aes = F, aes(x = t, y = r2), linewidth = 0.1, colour = "grey") +
-      geom_line(linewidth = 0.1) +
+    geom_hline(yintercept = 0, colour = "grey", linetype = "dashed") +
+    geom_line(inherit.aes = F, aes(x = t, y = r2), linewidth = 0.2, colour = "darkgrey") +
+      geom_line(linewidth = 0.2) +
       theme_bw()+
       theme(panel.grid = element_blank(), panel.border = element_blank(),
             axis.line.x = element_line(), axis.line.y = element_line(),
@@ -384,7 +385,7 @@ make_plot <- function(fitness_gradient) {
 }
 
 ## plot r fitness gradients 
-plots = make_plot(fitness_gradient = "asymptotic_negative")
+plots = make_plot(fitness_gradient = "asymptotic_negative", row = 130)
 
 ## save plots for asymptotic negative graident
 ggsave(plots[[1]], path = "outputs/figures/didactic", filename = "r-across-rows_asymptotic-negative.png", width = 2, height = 9)
@@ -538,15 +539,118 @@ make_plot_all_gradients <- function(fitness_gradient) {
 
 gg = make_plot_all_gradients()
 
-ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows_all-fitness-gradients.png", height = 2, width = 9)
+ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows_all-fitness-gradients.png", height = 1.75, width = 6)
 
 
 
+## make didactic figure of how we measured the range edge 
+
+## read in one simulation 
+sim <- read.csv("/Volumes/NIKKI/range-shift-simulations_no-change/linear_decline/shift-data/shift-data_range-shifts_p1_b0.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.3_shift-rate0.2_grad-linear_decline_rep1.csv")
+
+t500 = sim %>%
+  filter(t == 500)
+
+t500_max = t500$measurement[which(t500$parameter == "q95_y")]
+t500_min = t500$measurement[which(t500$parameter == "q5_y")]
+
+line = data.frame(t = 1:2000, Nt_min = c(rep(NA, length.out = 500), 
+                                         0.2*(1:(2000-500)) + t500_min),
+                      Nt_max = c(rep(NA, length.out = 500), 
+                                 0.2*(1:(2000-500)) + t500_max))
+
+ribbon <- sim %>% 
+  filter(parameter %in% c("q95_y", "q5_y")) %>%
+  select(parameter, measurement, t) %>%
+  spread(key = parameter, value = measurement) %>%
+  mutate(q5_y = ifelse(t > 550, q5_y + 15, q5_y))
+
+box <- data.frame(t = 1:500, y1 = rep(0, 500), y2 = rep(400, 500))
+
+## change sd for effect
+
+## plot it 
+edge_plot = sim %>%
+  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
+  filter(parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
+         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  ggplot(aes(x = t, y = measurement, group = group, colour = parameter)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_min), colour = "darkgrey", linetype = "dashed") +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_max), colour = "darkgrey", linetype = "dashed") +
+  geom_ribbon(data = ribbon, inherit.aes = F, aes(ymin = q5_y, ymax = q95_y, x = t), 
+              fill = "grey", alpha = 0.2) +
+  geom_line(aes(group = group)) + 
+  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
+              fill = "white", alpha = 0.8) +
+  #geom_vline(xintercept = 500, linetype = "dashed", colour = "grey") +
+  theme_bw() +
+  theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  coord_cartesian(ylim = c(0, 400), xlim = c(0, 2000)) +
+  labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
+  theme(panel.grid = element_blank()) +
+  scale_color_manual(values = c("darkred", "darkblue")) +
+  scale_x_continuous(expand = c(0.001, 0.001))+
+  scale_y_continuous(expand = c(0.001, 0.001))
+  
+ggsave(edge_plot, path = "outputs/figures/didactic", filename = "r-across-rows_edge-plot.png", height = 1.75, width = 6.75)
+
+## zoom in to show measurement 
+leading = sim %>%
+  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
+  filter(parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
+         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  ggplot(aes(x = t, y = measurement, group = group, colour = parameter)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_min), colour = "darkgrey", linetype = "dashed") +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_max), colour = "darkgrey", linetype = "dashed") +
+  geom_ribbon(data = ribbon, inherit.aes = F, aes(ymin = q5_y, ymax = q95_y, x = t), 
+              fill = "grey", alpha = 0.2) +
+  geom_line(aes(group = group)) + 
+  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
+              fill = "white", alpha = 0.8) +
+  #geom_vline(xintercept = 500, linetype = "dashed", colour = "grey") +
+  theme_bw() +
+  theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  coord_cartesian(ylim = c(200,275), xlim = c(1250, 1600)) +
+  labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
+  theme(panel.grid = element_blank()) +
+  scale_color_manual(values = c("darkred", "darkblue")) +
+  scale_x_continuous(expand = c(0.001, 0.001))+
+  scale_y_continuous(expand = c(0.001, 0.001))
+
+## zoom in to show measurement 
+traiing = sim %>%
+  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
+  filter(parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
+         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  ggplot(aes(x = t, y = measurement, group = group, colour = parameter)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_min), colour = "darkgrey", linetype = "dashed") +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_max), colour = "darkgrey", linetype = "dashed") +
+  geom_ribbon(data = ribbon, inherit.aes = F, aes(ymin = q5_y, ymax = q95_y, x = t), 
+              fill = "grey", alpha = 0.2) +
+  geom_line(aes(group = group)) + 
+  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
+              fill = "white", alpha = 0.8) +
+  #geom_vline(xintercept = 500, linetype = "dashed", colour = "grey") +
+  theme_bw() +
+  theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  coord_cartesian(ylim = c(275,400), xlim = c(1250, 1600)) +
+  labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
+  theme(panel.grid = element_blank()) +
+  scale_color_manual(values = c("darkred", "darkblue")) +
+  scale_x_continuous(expand = c(0.001, 0.001))+
+  scale_y_continuous(expand = c(0.001, 0.001))
 
 
-
-
-
+## save 
 
 
 ## create noise time series for each cell, L time steps long

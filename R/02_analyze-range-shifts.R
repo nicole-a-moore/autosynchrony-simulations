@@ -99,6 +99,7 @@ plot_shift_params <- function(all_sims,
                               shift_rate = c(), 
                               icp = c(), 
                               K = c(), 
+                              r = c(),
                               sigma = c(),
                               rep = c(), param = c("q5_y", "q95_y")) {
   # p = c()
@@ -110,6 +111,7 @@ plot_shift_params <- function(all_sims,
   # K = c()
   # sigma = c()
   # rep = c()
+  # r = c()
   # param = c("q5_y", "q95_y")
 
   if(length(p) == 0) {
@@ -156,13 +158,18 @@ plot_shift_params <- function(all_sims,
     rep_arg = unique(all_sims$rep)
   }else {
     rep_arg = rep
+  } 
+  if(length(r) == 0) {
+    r_arg = unique(all_sims$r_max)
+  }else {
+    r_arg = r
   }
   
   ## plot range shift parameters for specified simulations
   params <- all_sims %>%
     filter(p %in% p_arg, beta %in% beta_arg, d %in% d_arg, shift_rate %in% shift_rate_arg,
            icp %in% icp_arg, d_dist %in% d_dist_arg, K %in% K_arg, rep %in% rep_arg, 
-           sigma %in% sigma_arg) 
+           sigma %in% sigma_arg, r_max %in% r_arg) 
   
   ## get max time step
   n_ts = max(params$t)
@@ -172,7 +179,7 @@ plot_shift_params <- function(all_sims,
     line = data.frame(t = 1:n_ts, Nt = c(rep(100, length.out = 500), shift_rate_arg*(1:(n_ts-500)) + 100))
     
     p1_d1 = params %>%
-      filter(p ==1, d_dist == 1, sigma == 0.2) %>% 
+      filter(p ==1, d_dist == 1, sigma == 0.1) %>% 
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -180,23 +187,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp)+
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d1 = params %>%
-      filter(p ==0, d_dist == 1, sigma == 0.2) %>%
+      filter(p ==0, d_dist == 1, sigma == 0.1) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -204,23 +211,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
       facet_grid(p~d~icp)  +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p1_d4 = params %>%
-      filter(p ==1, d_dist == 4, sigma == 0.2) %>%
+      filter(p ==1, d_dist == 4, sigma == 0.1) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -228,22 +235,22 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp) +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d4 = params %>%
-      filter(p ==0, d_dist == 4,  sigma == 0.2) %>%
+      filter(p ==0, d_dist == 4,  sigma == 0.1) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -251,23 +258,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
       facet_grid(p~d~icp)  +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p1_d7 = params %>%
-      filter(p ==1, d_dist == 7,  sigma == 0.2) %>%
+      filter(p ==1, d_dist == 7,  sigma == 0.1) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -275,23 +282,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp) +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d7 = params %>%
-      filter(p ==0, d_dist == 7,  sigma == 0.2) %>%
+      filter(p ==0, d_dist == 7,  sigma == 0.1) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -299,16 +306,16 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
       facet_grid(p~d~icp)  +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2) +
@@ -327,7 +334,7 @@ plot_shift_params <- function(all_sims,
               rel_widths = c(5,5))
   
     p1_d1 = params %>%
-      filter(p ==0, d_dist == 1, sigma == 0.2) %>% 
+      filter(p ==0, d_dist == 1, sigma == 0.1) %>% 
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -335,23 +342,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp)+
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d1 = params %>%
-      filter(p ==0, d_dist == 1, sigma == 0.5) %>%
+      filter(p ==0, d_dist == 1, sigma == 0.2) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -359,23 +366,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = " ") +
       facet_grid(p~d~icp)  +
-      scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
+      scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2) +
       theme(panel.grid = element_blank())
     
     p1_d4 = params %>%
-      filter(p ==1, d_dist == 4, sigma == 0.5) %>%
+      filter(p ==1, d_dist == 4, sigma == 0.2) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -383,22 +390,22 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp) +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d4 = params %>%
-      filter(p ==0, d_dist == 4,  sigma == 0.5) %>%
+      filter(p ==0, d_dist == 4,  sigma == 0.2) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -406,23 +413,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = " ") +
       facet_grid(p~d~icp)  +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p1_d7 = params %>%
-      filter(p ==1, d_dist == 7,  sigma == 0.5) %>%
+      filter(p ==1, d_dist == 7,  sigma == 0.2) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -430,23 +437,23 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
       facet_grid(p~d~icp) +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
       theme(panel.grid = element_blank())
     
     p0_d7 = params %>%
-      filter(p ==0, d_dist == 7,  sigma == 0.5) %>%
+      filter(p ==0, d_dist == 7,  sigma == 0.2) %>%
       arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
       mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
       mutate(d_dist = as.character(d_dist),
@@ -454,16 +461,16 @@ plot_shift_params <- function(all_sims,
              p = paste("p = ", p)) %>%
       filter(parameter %in% param) %>% 
       mutate(period = paste(period)) %>%
-      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
+      mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
              p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
       ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
       geom_line(aes(group = group)) + 
-      geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
+      #geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt, group = shift_rate)) +
       theme_bw() +
       theme(legend.position = "none") +
       #geom_smooth(method = "lm", aes(group = period)) +
       scale_x_continuous(limits = c(0, 2000)) +
-      scale_y_continuous(limits = c(0, 300)) +
+      scale_y_continuous(limits = c(0, 400)) +
       labs(x = "Time", y = "Latitude", colour = "Beta",  title = " ") +
       facet_grid(p~d~icp)  +
       scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2) +
@@ -548,7 +555,7 @@ while(f <= length(files)) {
 #### PLOT SIMULATION RESULTS TOGETHER 
 
 ## read in and combine all simulation shift data
-files = list.files("/Volumes/NIKKI/range-shift-simulations_no-change/asymptotic_zero/shift-data", full.names = T)
+files = list.files("/Volumes/NIKKI/range-shift-simulations_no-change/linear_decline/shift-data", full.names = T)
 
 all_sims <- c()
 for(i in 1:length(files)) {
@@ -558,7 +565,7 @@ for(i in 1:length(files)) {
 
 
 #### PLOT RANGES OVER TIME FOR SOME REPS x PARAM COMBINATIONS
-plot_shift_params(all_sims, p = c(0,1), d = 0.1)
+plot_shift_params(all_sims, p = c(0,1), r = c(1), d = 0.1, sigma = c(0.1, 0.2))
 
 all_sims %>%
   mutate(group = paste(p, beta, parameter)) %>%
@@ -568,11 +575,38 @@ all_sims %>%
   #theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
   facet_grid(p~d~icp)  +
   scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
   theme(panel.grid = element_blank())
+
+## make a figure displaying difference between synchronous/asynchronous and different colours of noise
+box <- data.frame(t = 1:500, y1 = rep(0, 500), y2 = rep(400, 500))
+
+fig4 = all_sims %>%
+  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
+         parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(group = paste(beta, parameter),
+         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
+         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
+  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
+  geom_line(aes(group = group), alpha = 0.9) + 
+  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
+              fill = "white", alpha = 0.8) +
+  theme_bw() +
+  #theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  scale_x_continuous(limits = c(500, 2000)) +
+  scale_y_continuous(limits = c(0, 400)) +
+  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
+  facet_grid(~synchrony)  +
+  scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+
+  theme(panel.grid = element_blank(),
+        strip.background =element_rect(fill="white")) 
+
+## save plot 
+ggsave(fig4, path = "outputs/figures/", filename = "figure4_sim-example.png", height = 3, width = 7)
 
 ### plot range snapshofts over time 
 plot_range(path = "outputs/figures/range-shift-snapshots",
@@ -741,12 +775,14 @@ all_sims %>%
   filter(t != 500) %>%
   mutate(measurement_diff = measurement - t_500,
          exp_diff = measurement - exp_tracking,
+         sd_exp_diff = sd(exp_diff),
+         avg_exp_diff = mean(exp_diff),
          avg_diff = mean(measurement_diff), 
          sd_diff = sd(measurement_diff)) %>%
   mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
          p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
   mutate(p = factor(p)) %>%
-  ggplot(aes(x = t, y = measurement_diff)) +
+  ggplot(aes(x = t, y = exp_diff)) +
   geom_line(aes(colour = beta, group = group, linetype = p)) +
   facet_grid(d_dist~icp) +
   scale_colour_gradient(low = "grey", high = "red3")
@@ -754,7 +790,7 @@ all_sims %>%
 
 ## draft results plot:
 calc_metrics = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
+  filter(d == 0.1) %>%
   filter(parameter %in% c("q5_y", "q95_y"), t >= 500) %>%
   group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep, parameter) %>%
   mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
@@ -784,7 +820,7 @@ calc_metrics = all_sims %>%
 
 ## leading edge
 calc_metrics %>%
-  filter(parameter == "q95_y") %>%
+  filter(parameter == "q95_y", sigma == 0.2, r_max == 1) %>%
   ggplot(aes(x = beta, y = avg_exp_diff, colour = p)) +
   geom_hline(yintercept = 0) +
   geom_pointrange(aes(ymin = (avg_exp_diff - sd_exp_diff), 
@@ -798,7 +834,7 @@ calc_metrics %>%
 
 ## trailing edge 
 calc_metrics %>%
-  filter(parameter == "q5_y") %>%
+  filter(parameter == "q5_y", sigma == 0.2, r_max == 1) %>%
   ggplot(aes(x = beta, y = avg_exp_diff, colour = p)) +
   geom_hline(yintercept = 0) +
   geom_pointrange(aes(ymin = (avg_exp_diff - sd_exp_diff), 
@@ -839,7 +875,7 @@ p1_d1 = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -865,7 +901,7 @@ p0_d1 = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -890,7 +926,7 @@ p1_d4 = all_sims %>%
   theme_bw() +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -917,7 +953,7 @@ p0_d4 = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -943,7 +979,7 @@ p1_d7 = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -970,7 +1006,7 @@ p0_d7 = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1015,7 +1051,7 @@ p1_d1_high = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1041,7 +1077,7 @@ p0_d1_high = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1067,7 +1103,7 @@ p1_d4_high = all_sims %>%
   theme_bw() +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1093,7 +1129,7 @@ p0_d4_high = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1119,7 +1155,7 @@ p1_d7_high = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
   facet_grid(p~d~icp) +
   scale_colour_gradient(low = "grey", high = "red3") 
@@ -1145,7 +1181,7 @@ p0_d7_high = all_sims %>%
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 300)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
   facet_grid(p~d~icp)  +
   scale_colour_gradient(low = "grey", high = "red3") 

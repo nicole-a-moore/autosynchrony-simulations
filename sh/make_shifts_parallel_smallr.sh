@@ -24,5 +24,5 @@ echo "Checking if R script exists..."
 ls -l run_one_sim_smallr.R
 
 echo "Running R script..."
-R CMD BATCH --no-save --no-restore run_one_sim.R 
+R CMD BATCH --no-save --no-restore run_one_sim_smallr.R 
 echo "Finished running R script."

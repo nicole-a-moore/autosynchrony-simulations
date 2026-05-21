@@ -48,7 +48,7 @@ simulate_range_shifts_both_edges(
   sigma = params$sigma,
   K = params$K,
   shift_rate = params$shift_rate,
-  r = 1,
+  r = r,
   L = 2000, 
   nrow = 400,
   ncol = 10,

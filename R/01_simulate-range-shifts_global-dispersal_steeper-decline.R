@@ -19,13 +19,14 @@ simulate_range_shifts_both_edges <- function(p,
 
   print("Starting!")
   
-  ## read in function to generate time series of noise:
-  source("functions/generate_noise.R")
+  ## read in function to generate time series of noise and calculate shift parameters:
+  source("functions/generate_noise_nochange.R")
+  source("functions/calculate_shift_params_consec.R")
   
   ## output directory
-  path <- file.path(paste0("output_both-edges/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                             d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", 
-                             shift_rate, "/rep", rep))
+  path <- file.path(paste0("output_both-edges_global-dispersal_steeper-decline/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+                           d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", 
+                           shift_rate, "/rep", rep))
   
   ## create folder for output 
   if(!dir.exists(path)) {
@@ -41,6 +42,7 @@ simulate_range_shifts_both_edges <- function(p,
   h = 20 ## half-saturation constant; defines the distance at which Eit = 0.5
   s = -3 ## shape parameter; defines direction (negative = negative slope) and shape (s > 1 gives signmoid)
   Emax = r ## set Emax to max r
+  ld = 0.1
   
   ## count number of populations:
   n_pops = nrow*ncol # number of grid cells
@@ -51,7 +53,7 @@ simulate_range_shifts_both_edges <- function(p,
   
   print(paste0("On replicate ", rep, " with parameters p", p, "_b", beta, "_icp", icp, "_K", K, "_d", d, "_r", r, "_d-dist", 
                d_dist, "_sigma", sigma, "_shift-rate", shift_rate))
-
+  
   t = 1 
   while(t <= L) {
     
@@ -89,7 +91,7 @@ simulate_range_shifts_both_edges <- function(p,
         lattice_E_it[(opt+1):nrow,] = (Emax + asymptote)*((1:nrow)^s / ((1:nrow)^s + h^s))[1:(nrow-opt)]
         
         lattice_E_it[(opt+50):nrow,] = (1:length((opt+50):nrow)*-0.001 + lattice_E_it[(opt+50):nrow,])
-        lattice_E_it[1:(opt-50),] = rev((1:length((opt-50))*-0.001)) + lattice_E_it[1:(opt-50),] 
+        lattice_E_it[1:(opt-50),] = rev(1:(opt-50)*-0.001) + lattice_E_it[1:(opt-50),] 
         #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
       }
       
@@ -155,115 +157,16 @@ simulate_range_shifts_both_edges <- function(p,
       lattice_E_it_array = lattice_E_it_array - asymptote
       #plot(x = 1:nrow, y = lattice_E_it_array[1:nrow,1,1000])
       
-      # # make plot of r versus row for didactic figure
-      # df = data.frame(Row = 1:nrow, r = lattice_E_it_array[1:nrow,1,1], r2 = lattice_E_it_array[1:nrow,1,550],
-      #                 r3 = lattice_E_it_array[1:nrow,1,600], r4 = lattice_E_it_array[1:nrow,1,650],
-      #                 r5 = lattice_E_it_array[1:nrow,1,700])
-      # gg = df %>%
-      #   ggplot(aes(x = Row, y = r)) +
-      #   geom_line() +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank()) +
-      #   scale_y_continuous(expand = c(0,0.1), breaks = c(0, 0.25, 0.50, 0.75, 1), labels = c("0.0", 0.25, "0.50", 0.75, "1.0"))+
-      #   scale_x_continuous(expand = c(0, 0.1), labels = c(0, 100, 200, 300), breaks =c(0, 100, 200, 300)) +
-      #   geom_line(aes(y = r2), colour = "grey") +
-      #   geom_line(aes(y = r3), colour = "lightgrey", alpha = 0.7)+
-      #   geom_line(aes(y = r4), colour = "lightgrey", alpha = 0.4)+
-      #   geom_line(aes(y = r5), colour = "lightgrey", alpha = 0.1)
-      # 
-      # 
-      #   ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows.png", height = 2, width = 9)
-
-      
-      # ## make plot of r during first time period 
-      # ras = rast(lattice_E_it_array[,,1])
-      # plot(ras)
-      # 
-      # gg = ras %>%
-      #   ggplot() +
-      #   geom_spatraster(data = ras) +
-      #   theme_bw() +
-      #   scale_fill_viridis_c() +
-      #   labs(fill = "r") +
-      #   theme_void()
-      #   
-      # ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-grid.png", width = 2, height = 9)
-      
-      ## make growth rate plateau at -0.05
-      #lattice_E_it = lattice_E_it - 0.05
-      #plot(x = 1:nrow, y = lattice_E_it[1:nrow,1])
-      #max(lattice_E_it)
-      #min(lattice_E_it)
-      
-      ## get distance where r = 0 
-      # first(which(lattice_E_it[,1] <= 0))
-      
       ## create noise time series for each cell, L time steps long
       lattice_ac_it = array(dim = c(nrow,ncol,L))
       
       # generate noise of given synchrony and autocorrelation
-      noise <- generate_noise(beta = beta,
-                              p = p,
-                              n_ts = nrow*ncol, ## number of cells
-                              L1 = 500,
-                              L2 = L - 500,
-                              sigma = sigma)
+      noise <- generate_noise_nochange(beta = beta,
+                                       p = p,
+                                       n_ts = nrow*ncol, ## number of cells
+                                       L = L,
+                                       sigma = sigma)
       
-      # # make plot of noise
-      # df = data.frame(t = 1:2000, Noise = unlist(noise[[1]]))
-      # 
-      # n = df %>%
-      #   ggplot(aes(x = t, y = Noise)) +
-      #   geom_line(linewidth = 0.1) +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #         axis.line.x = element_line(), axis.line.y = element_line(),
-      #         panel.background = element_rect(fill = "transparent", colour = NA),
-      #         plot.background = element_rect(fill = "transparent", colour = NA),
-      #         legend.background = element_rect(fill = "transparent"), 
-      #         legend.box.background = element_rect(fill = "transparent"))+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(n, path = "outputs/figures/didactic", filename = "noise-across-time.png", height = 2, width = 4.5)
-      # 
-      # ## make plot of r across time
-      # df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000])
-      # 
-      # r_plot = df %>%
-      #   ggplot(aes(x = t, y = r)) +
-      #   geom_line(linewidth = 0.3) +
-      #   theme_bw()+
-      #   theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #         axis.line.x = element_line(), axis.line.y = element_line(),
-      #         panel.background = element_rect(fill = "transparent", colour = NA),
-      #         plot.background = element_rect(fill = "transparent", colour = NA),
-      #         legend.background = element_rect(fill = "transparent"), 
-      #         legend.box.background = element_rect(fill = "transparent"))+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(r_plot, path = "outputs/figures/didactic", filename = "r-across-time.png", height = 2, width = 4.5)
-      # 
-      #   ## make plot of r across time
-      #   df = data.frame(t = 1:2000, r = lattice_E_it_array[50,1,1:2000] + unlist(noise[[1]]))
-      # 
-      # r_noise_plot = df %>%
-      #     ggplot(aes(x = t, y = r)) +
-      #     geom_line(linewidth = 0.1) +
-      #     theme_bw()+
-      #     theme(panel.grid = element_blank(), panel.border = element_blank(),
-      #           axis.line.x = element_line(), axis.line.y = element_line(),
-      #           panel.background = element_rect(fill = "transparent", colour = NA),
-      #           plot.background = element_rect(fill = "transparent", colour = NA),
-      #           legend.background = element_rect(fill = "transparent"), 
-      #           legend.box.background = element_rect(fill = "transparent")) +
-      #   labs(y = "r plus noise")+
-      #   scale_y_continuous(limits = c(-0.5, 1.5))
-      # 
-      # 
-      #   ggsave(r_noise_plot, path = "outputs/figures/didactic", filename = "r-noise-across-time.png", height = 2, width = 4.5)
-
       ## verify the degree of autocorrelation and synchrony: 
       ## calculate mean measured spectral exponent for each time series
       beta_star =  mean(sapply(noise[[2]], cbind))
@@ -301,13 +204,17 @@ simulate_range_shifts_both_edges <- function(p,
       #plot(x = 1:2000, y = lattice_r_array[150,1,1:2000])
       
       ## save environmental array as raster
-      grid_path = paste0("output_both-edges/", fitness_gradient, "/env-grids")
-      if(!dir.exists(grid_path)) {
-        dir.create(grid_path)
-      }
-      filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                         d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
-      writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+      # grid_path = paste0("/Volumes/NIKKI2/output_both-edges_no-change/", fitness_gradient, "/env-grids")
+      # if(!dir.exists(grid_path)) {
+      #   dir.create(grid_path)
+      # }
+      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+      #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
+      # writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+      
+      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+      #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
+      # writeRaster(rast(lattice_ac_it), filename, overwrite = TRUE)
       
       ## get rid of unnecessary objects 
       rm("noise", "diffs","lattice_ac_it", "ts_all", "lattice_E_it_array")
@@ -358,8 +265,24 @@ simulate_range_shifts_both_edges <- function(p,
         }
         else {
           ## get number of dispersers 
-          dispersers = curr_allpops[y,x]*d
+          dispersers = round(curr_allpops[y,x]*d)
           
+          ## get number of long-distance dispersers
+          ## make long-distance dispersal independent of population size, but rare
+          ld_dispersers = sample(rpois(ld, n = 1000), size = 1)
+          
+          ## take away ld dispersers from overall dispersers to keep proportion of dispersers controlled
+          if(dispersers > 0 & dispersers >= ld_dispersers) {
+            dispersers = dispersers - ld_dispersers
+          }
+          else {
+            ld_dispersers = 0
+          }
+          
+          ## subtract dispersers
+          curr_allpops_new[y,x] <- curr_allpops_new[y,x] - dispersers - ld_dispersers
+          
+          ## LOCAL DISPERSAL 
           ## calculate number of cells individuals can dispersal to
           ncell_disp = (d_dist*2 + 1)^2 - 1
           
@@ -375,9 +298,6 @@ simulate_range_shifts_both_edges <- function(p,
           othercells <- left_join(sample, othercells, by = "num") %>%
             filter(!(y <= 0 | x <= 0 | y > nrow | x > ncol))
           
-          ## subtract dispersers
-          curr_allpops_new[y,x] <- curr_allpops_new[y,x] - dispersers
-          
           if(nrow(othercells) != 0) {
             ## subtract dispersers from population size, add them to population size at their new home   
             v = 1
@@ -387,8 +307,60 @@ simulate_range_shifts_both_edges <- function(p,
               v = v + 1
             }
           }
-          y = y + 1
+          
+          ## LONG DISTANCE DISPERSAL
+          ## all cells except the current cell
+          allcells <- expand.grid(
+            x = seq_len(ncol),
+            y = seq_len(nrow)
+          )
+          
+          allcells <- allcells[
+            !(allcells$x == x & allcells$y == y),
+          ]
+          
+          ## randomly select destinations of long-distance dispersers
+          if (ld_dispersers > 0 && nrow(allcells) > 0) {
+            
+            ## weight likelihood of ld dispersal into a cell by its Euclidean distance from the current cell
+            distances <- sqrt(
+              (allcells$x - x)^2 +
+                (allcells$y - y)^2
+            )
+            
+            ## gently decrease dispersal probability with distance
+            decay_rate <- 0.05
+            weights <- exp(-decay_rate * distances)
+            
+            ## normalize probabilities
+            probs <- weights / sum(weights)
+            
+            dest_ld <- sample(
+              seq_len(nrow(allcells)),
+              size = as.integer(ld_dispersers),
+              replace = TRUE,
+              prob = probs
+            )
+            
+            ## count arrivals at each destination
+            arrivals_ld <- table(dest_ld)
+            
+            ## add arrivals
+            for (i in seq_along(arrivals_ld)) {
+              cell <- as.integer(names(arrivals_ld)[i])
+              n_arrivals <- as.integer(arrivals_ld[i])
+              
+              curr_allpops_new[
+                allcells$y[cell],
+                allcells$x[cell]
+              ] <- curr_allpops_new[
+                allcells$y[cell],
+                allcells$x[cell]
+              ] + n_arrivals
+            }
+          }
         }
+        y = y + 1
       }
       x = x + 1
     }
@@ -449,32 +421,64 @@ simulate_range_shifts_both_edges <- function(p,
   ############################################
   #### ORGANIZE OUTPUT INTO A SINGLE FILE ####
   ############################################
-  ## make a folder to store results
-  dir = paste0("output_both-edges/", fitness_gradient, "/sim-results")
-  if(!dir.exists(dir)) {
-    dir.create(dir, recursive = T)
-  }
+  # ## make a folder to store results
+  # dir = paste0("output_both-edges_no-change/", fitness_gradient, "/sim-results")
+  # if(!dir.exists(dir)) {
+  #   dir.create(dir, recursive = T)
+  # }
   
   ## get list of output files 
   files = list.files(path, full.names = T)
   
-  all_ranges = c()
+  all_shift_data = c()
   i=1
   while(i <= length(files)) {
-    all_ranges = rbind(all_ranges, read.csv(files[i]))
+    all_shift_data = rbind(all_shift_data, read.csv(files[i]))
     i = i + 1
   }
   
-  if(!is.null(nrow(all_ranges))) {
-    write.csv(all_ranges, 
-              paste0(dir, "/range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                     d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, 
-                     "_shift-rate", shift_rate, "_grad-", fitness_gradient,
-                     "_rep", rep, ".csv"),
-              row.names = FALSE)
+  # if(!is.null(nrow(shift_data))) {
+  #   write.csv(shift_data, 
+  #             paste0(dir, "/range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+  #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, 
+  #                    "_shift-rate", shift_rate, "_grad-", fitness_gradient,
+  #                    "_rep", rep, ".csv"),
+  #             row.names = FALSE)
+  # }
+  
+  ## make a new directory
+  new_dir = paste0("output_both-edges_global-dispersal_steeper-decline/", fitness_gradient, "/shift-data")
+  if(!dir.exists(new_dir)) {
+    dir.create(new_dir)
   }
   
-  ## delete intermediate files 
+  ## calculate position of range edge in each time step
+  ## estimate rate at which edge shifts with linear regression
+  shift_data = calculate_shift_params_consec(simulation = all_shift_data)
+  
+  ## calculate position of range edge in each time step
+  ## estimate rate at which edge shifts with linear regression
+  ## get rep, dipsersal distance, dispersal proportion, icp, K, rmax
+  ## and add info to shift data
+  shift_data$icp = icp
+  shift_data$K = K
+  shift_data$d = d
+  shift_data$r_max = r
+  shift_data$d_dist = d_dist
+  shift_data$sigma = sigma
+  shift_data$rep = rep
+  shift_data$fitness_gradient = fitness_gradient
+  
+  ## save shift data 
+  filename = paste0(new_dir, "/global-dispersal_shift-data_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma,
+                    "_shift-rate", shift_rate, "_grad-", fitness_gradient,
+                    "_rep", rep, ".csv")
+  write.csv(shift_data, filename, row.names = F)
+  
+  ## delete intermediate files/directories 
   file.remove(files)
-
+  unlink(paste0("output_both-edges_global-dispersal_steeper-decline/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+                d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate",
+                shift_rate, "/rep", rep))
 }

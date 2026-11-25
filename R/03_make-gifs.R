@@ -6,7 +6,7 @@ library(tidyverse)
 dir = "outputs/figures/range-shift-snapshots"
 
 folders = list.files(dir, full.names = T)[which(str_detect(list.files(dir), "rep"))]
-folders = folders[which(!str_detect(folders, "gif"))]
+names = list.files(dir)[which(str_detect(list.files(dir), "rep"))]
 
 ## for each folder of range shift png images
 f = 1
@@ -15,8 +15,11 @@ while(f <= length(folders)) {
   files = list.files(folders[f], full.names = TRUE)
   
   t = str_split_fixed(files, "/t", n = 2)[,2]
-  t = str_split_fixed(t, "_", n = 2)[,1]
+  t = str_split_fixed(t, ".png", n = 2)[,1]
   files = files[order(as.numeric(t))]
+  
+  ## only make gif of first 500 time points
+  files = files[1:900]
   
   ## make a gif
   frames = files %>% 
@@ -27,7 +30,7 @@ while(f <= length(folders)) {
   frames %>% # joins images
     image_apply(function(img) image_background(img, "white")) %>%
     image_animate(fps = 25) %>% # animates, can opt for number of loops
-    image_write(paste0(folders[f], ".gif")) # write to current dir
+    image_write(paste0("outputs/figures/range-shift-gifs/", names[f], ".gif")) # write to current dir
   
   f = f + 1
 }

@@ -19,8 +19,9 @@ simulate_range_shifts_both_edges <- function(p,
 
   print("Starting!")
   
-  ## read in function to generate time series of noise:
+  ## read in function to generate time series of noise and calculate shift parameters:
   source("functions/generate_noise_nochange.R")
+  source("functions/calculate_shift_params.R")
   
   ## output directory
   path <- file.path(paste0("output_both-edges_no-change/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
@@ -158,6 +159,13 @@ simulate_range_shifts_both_edges <- function(p,
       ## create noise time series for each cell, L time steps long
       lattice_ac_it = array(dim = c(nrow,ncol,L))
       
+      # generate noise of given synchrony and autocorrelation
+      noise <- generate_noise_nochange(beta = beta,
+                              p = p,
+                              n_ts = nrow*ncol, ## number of cells
+                              L = L,
+                              sigma = sigma)
+      
       ## verify the degree of autocorrelation and synchrony: 
       ## calculate mean measured spectral exponent for each time series
       beta_star =  mean(sapply(noise[[2]], cbind))
@@ -195,13 +203,17 @@ simulate_range_shifts_both_edges <- function(p,
       #plot(x = 1:2000, y = lattice_r_array[150,1,1:2000])
       
       ## save environmental array as raster
-      # grid_path = paste0("output_both-edges_no-change/", fitness_gradient, "/env-grids")
+      # grid_path = paste0("/Volumes/NIKKI2/output_both-edges_no-change/", fitness_gradient, "/env-grids")
       # if(!dir.exists(grid_path)) {
       #   dir.create(grid_path)
       # }
-      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
       #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
-      #writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+      # writeRaster(rast(lattice_r_array), filename, overwrite = TRUE)
+      
+      # filename =  paste0(grid_path, "/range-shift-grid_both-edges_asym_rep", rep, "_p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+      #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate,  ".tif")
+      # writeRaster(rast(lattice_ac_it), filename, overwrite = TRUE)
       
       ## get rid of unnecessary objects 
       rm("noise", "diffs","lattice_ac_it", "ts_all", "lattice_E_it_array")
@@ -343,32 +355,64 @@ simulate_range_shifts_both_edges <- function(p,
   ############################################
   #### ORGANIZE OUTPUT INTO A SINGLE FILE ####
   ############################################
-  ## make a folder to store results
-  dir = paste0("output_both-edges_no-change/", fitness_gradient, "/sim-results")
-  if(!dir.exists(dir)) {
-    dir.create(dir, recursive = T)
-  }
+  # ## make a folder to store results
+  # dir = paste0("output_both-edges_no-change/", fitness_gradient, "/sim-results")
+  # if(!dir.exists(dir)) {
+  #   dir.create(dir, recursive = T)
+  # }
   
   ## get list of output files 
   files = list.files(path, full.names = T)
   
-  all_ranges = c()
+  all_shift_data = c()
   i=1
   while(i <= length(files)) {
-    all_ranges = rbind(all_ranges, read.csv(files[i]))
+    all_shift_data = rbind(all_shift_data, read.csv(files[i]))
     i = i + 1
   }
   
-  if(!is.null(nrow(all_ranges))) {
-    write.csv(all_ranges, 
-              paste0(dir, "/range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
-                     d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, 
-                     "_shift-rate", shift_rate, "_grad-", fitness_gradient,
-                     "_rep", rep, ".csv"),
-              row.names = FALSE)
+  # if(!is.null(nrow(shift_data))) {
+  #   write.csv(shift_data, 
+  #             paste0(dir, "/range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+  #                    d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, 
+  #                    "_shift-rate", shift_rate, "_grad-", fitness_gradient,
+  #                    "_rep", rep, ".csv"),
+  #             row.names = FALSE)
+  # }
+  
+  ## make a new directory
+  new_dir = paste0("output_both-edges_no-change/", fitness_gradient, "/shift-data")
+  if(!dir.exists(new_dir)) {
+    dir.create(new_dir)
   }
   
-  ## delete intermediate files 
-  file.remove(files)
-
+  ## calculate position of range edge in each time step
+  ## estimate rate at which edge shifts with linear regression
+  shift_data = calculate_shift_params(simulation = all_shift_data)
+  
+  ## calculate position of range edge in each time step
+  ## estimate rate at which edge shifts with linear regression
+  ## get rep, dipsersal distance, dispersal proportion, icp, K, rmax
+  ## and add info to shift data
+  shift_data$icp = icp
+  shift_data$K = K
+  shift_data$d = d
+  shift_data$r_max = r
+  shift_data$d_dist = d_dist
+  shift_data$sigma = sigma
+  shift_data$rep = rep
+  shift_data$fitness_gradient = fitness_gradient
+  
+  ## save shift data 
+  filename = paste0(new_dir, "/shift-data_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+                                      d, "_r", r, "_d-dist", d_dist, "_sigma", sigma,
+                                      "_shift-rate", shift_rate, "_grad-", fitness_gradient,
+                                      "_rep", rep, ".csv")
+  write.csv(shift_data, filename, row.names = F)
+  
+  ## delete intermediate files/directories 
+  # file.remove(files)
+  # unlink(paste0("output_both-edges_no-change/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+  #               d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", 
+  #               shift_rate, "/rep", rep)) 
 }

@@ -1,25 +1,38 @@
 ## creates plots of a set of stable ranges and saves them to a folder 
 plot_range = function(path,
+                      data_location,
                       p,
                       beta,
                       d,
+                      r,
                       d_dist,
                       shift_rate,
                       icp,
                       K,
                       sigma,
-                      rep) {
+                      rep,
+                      fitness_gradient) {
 
 
-  ## read in file
-  range_shift = read.csv(paste0("outputs/data-processed/range-shift-simulations/cluster_both-edges/sim-results/",
-                             "range-shifts_p", p, "_b", beta, "_icp", icp, "_K", K, "_d", d, "_r_d-dist", d_dist,
-                             "_sigma", sigma, "_shift-rate", shift_rate, "_rep", rep, ".csv"))
+  ## read in files and combine
+  dir = paste0(data_location, "/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", 
+         d, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate, "/rep", rep)
   
+  ## get list of output files 
+  files = list.files(dir, full.names = T)
   
+  range_shift = c()
+  i=1
+  while(i <= length(files)) {
+    range_shift = rbind(range_shift, read.csv(files[i]))
+    i = i + 1
+  }
+  
+  ## get grid dimensions
   nrow = length(unique(range_shift$y))
   ncol = length(unique(range_shift$x))
 
+  ## and simulation length 
   n_ts = length(unique(range_shift$t))
   
   ## calculate location of max suitability over time
@@ -74,23 +87,35 @@ plot_range = function(path,
         scale_fill_continuous(limits = c(0, 300), type = "viridis", na.value = "white",
                               alpha = 0.8) +
         theme(panel.border = element_rect(colour = "black", fill = NA)) +
-        geom_hline(yintercept = params$q95_y, colour = "blue",linetype = "dashed", alpha = 1, size = 0.5) +
-        geom_hline(yintercept = params$q5_y, colour = "red", linetype = "dashed", alpha = 1, size = 0.5) +
-        geom_hline(yintercept = params$max_y, colour = "blue", alpha = 1, size = 0.5) +
-        geom_hline(yintercept = params$min_y, colour = "red", alpha = 1, size = 0.5) +
-        geom_hline(yintercept = params$meanmax_y, colour = "blue", linetype = "dotted", alpha = 1, size = 0.5) +
-        geom_hline(yintercept = params$meanmin_y, colour = "red", linetype = "dotted", alpha = 1, size = 0.5) 
+        geom_hline(yintercept = params$q95_y, colour = "darkblue", alpha = 1, size = 0.5) +
+        geom_hline(yintercept = params$q5_y, colour = "darkred", alpha = 1, size = 0.5) +
+        scale_x_continuous(limits = c(-5, 15)) 
       
+      legend = get_legend(plot)
       
-      dir =  paste0(path, "/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", d, "_r_d-dist", d_dist,
+      plot = plot + theme(legend.position = "none")
+      
+      dir =  paste0(path, "/p", p, "_b", beta, "_icp", icp, "_K", K, "_d", d, "_r", r, "_d-dist", d_dist,
                     "_sigma", sigma, "_shift-rate", shift_rate, "_rep", rep)
       if(dir.exists(dir) == FALSE) {
         dir.create(path = dir)
       }
       
+      ## save legend 
+      if(time == 500) {
+        ggsave(legend, path = dir, filename = "legend.png", height = 3, width = 2)
+      }
+      
+      # +
+        # geom_hline(yintercept = params$max_y, colour = "blue", alpha = 1, size = 0.5) +
+        # geom_hline(yintercept = params$min_y, colour = "red", alpha = 1, size = 0.5) +
+        # geom_hline(yintercept = params$meanmax_y, colour = "blue", linetype = "dotted", alpha = 1, size = 0.5) +
+        # geom_hline(yintercept = params$meanmin_y, colour = "red", linetype = "dotted", alpha = 1, size = 0.5) 
+      
+    
       filename = paste0(dir, "/t", time, ".png")
       ## save plot
-      ggsave(plot, filename = filename, height = 7, width = 2)
+      ggsave(plot, filename = filename, height = 7, width = 1)
     }
     else {
       time = length(unique(range_shift$t))

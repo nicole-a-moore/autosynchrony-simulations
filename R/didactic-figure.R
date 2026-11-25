@@ -177,7 +177,7 @@ s = -3 ## shape parameter; defines direction (negative = negative slope) and sha
 Emax = r ## set Emax to max r
 
 L = 2000
-rnow = 400
+nrow = 400
 ncol = 10
 r = 1
 beta = 0
@@ -324,11 +324,11 @@ make_plot <- function(fitness_gradient, row) {
                                    p = 1,
                                    n_ts = 1, ## number of cells
                                    L = 2000,
-                                   sigma = 0.2)
+                                   sigma = 0.1)
   ## make version with higher sd
   noise = unlist(noise[[1]][[1]])
-  noise_sd = noise*1/sqrt(var(noise))*sqrt(0.5^2)
-  
+  noise_sd = noise*1/sqrt(var(noise))*sqrt(0.2^2)
+
   # make plot of noise
   df = data.frame(t = 1:2000, Noise = noise, Noise2 = noise_sd)
   
@@ -546,7 +546,7 @@ ggsave(gg, path = "outputs/figures/didactic", filename = "r-across-rows_all-fitn
 ## make didactic figure of how we measured the range edge 
 
 ## read in one simulation 
-sim <- read.csv("/Volumes/NIKKI/range-shift-simulations_no-change/linear_decline/shift-data/shift-data_range-shifts_p1_b0.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.3_shift-rate0.2_grad-linear_decline_rep1.csv")
+sim <- read.csv("/Volumes/NIKKI2/output_both-edges_no-change/linear_decline/shift-data/shift-data_range-shifts_p1_b0.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.2_shift-rate0.2_grad-linear_decline_rep1.csv")
 
 t500 = sim %>%
   filter(t == 500)
@@ -595,10 +595,10 @@ edge_plot = sim %>%
   scale_x_continuous(expand = c(0.001, 0.001))+
   scale_y_continuous(expand = c(0.001, 0.001))
   
-ggsave(edge_plot, path = "outputs/figures/didactic", filename = "r-across-rows_edge-plot.png", height = 1.75, width = 6.75)
+ggsave(edge_plot, path = "outputs/figures/didactic", filename = "r-across-rows_edge-plot.png", height = 2, width = 5)
 
 ## zoom in to show measurement 
-leading = sim %>%
+trailing = sim %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   filter(parameter %in% c("q95_y", "q5_y")) %>% 
   mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
@@ -621,10 +621,73 @@ leading = sim %>%
   theme(panel.grid = element_blank()) +
   scale_color_manual(values = c("darkred", "darkblue")) +
   scale_x_continuous(expand = c(0.001, 0.001))+
-  scale_y_continuous(expand = c(0.001, 0.001))
+  scale_y_continuous(expand = c(0.001, 0.001)) +
+  theme(plot.background = element_rect(fill='transparent', color=NA))
 
 ## zoom in to show measurement 
-traiing = sim %>%
+leading = sim %>%
+  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
+  filter(parameter %in% c("q95_y")) %>% 
+  mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
+         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  ggplot(aes(x = t, y = measurement, group = group, colour = parameter)) +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_min-100), colour = "darkgrey", linetype = "dashed") +
+  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt_max-7), colour = "darkgrey", linetype = "dashed") +
+  geom_ribbon(data = ribbon, inherit.aes = F, aes(ymin = q5_y-100, ymax = q95_y, x = t), 
+              fill = "grey", alpha = 0.2) +
+  geom_line(aes(group = group)) + 
+  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
+              fill = "white", alpha = 0.8) +
+  #geom_vline(xintercept = 500, linetype = "dashed", colour = "grey") +
+  theme_bw() +
+  theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  coord_cartesian(ylim = c(275,345), xlim = c(1250, 1600)) +
+  labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
+  theme(panel.grid = element_blank()) +
+  scale_color_manual(values = c("darkblue")) +
+  scale_x_continuous(expand = c(0.001, 0.001))+
+  scale_y_continuous(expand = c(0.001, 0.001)) +
+  theme(plot.background = element_rect(fill='transparent', color=NA))
+
+## save 
+ggsave(leading, path = "outputs/figures/didactic", filename = "r-across-rows_leading-edge-plot.png", height = 2, width = 2)
+ggsave(trailing, path = "outputs/figures/didactic", filename = "r-across-rows_trailing-edge-plot.png", height = 2, width = 2)
+
+## make one for GRS talk with expectation
+## read in sim with no shift
+sim <- read.csv("/Volumes/NIKKI2/output_both-edges_no-change/linear_decline/shift-data/shift-data_range-shifts_p1_b0.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.2_shift-rate0.2_grad-linear_decline_rep1.csv")
+
+sim %>%
+  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
+  filter(parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate, r_max),
+         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+  ggplot(aes(x = t, y = measurement, group = group, colour = parameter)) +
+  geom_ribbon(data = ribbon, inherit.aes = F, aes(ymin = q5_y, ymax = q95_y, x = t), 
+              fill = "grey", alpha = 0.2) +
+  geom_line(aes(group = group)) + 
+  #geom_vline(xintercept = 500, linetype = "dashed", colour = "grey") +
+  theme_bw() +
+  theme(legend.position = "none") +
+  #geom_smooth(method = "lm", aes(group = period)) +
+  coord_cartesian(ylim = c(0, 400), xlim = c(0, 2000)) +
+  labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
+  theme(panel.grid = element_blank()) +
+  scale_color_manual(values = c("#4fb2e5ff", "#4fb2e5ff")) +
+  scale_x_continuous(expand = c(0.001, 0.001))+
+  scale_y_continuous(expand = c(0.001, 0.001))
+
+cols = c("#4fb2e5ff", "#1875a5ff")
+
+## read in one with shift 
+sim <- read.csv("/Volumes/NIKKI2/output_both-edges_no-change/linear_decline/shift-data/shift-data_range-shifts_p1_b0.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.2_shift-rate0.2_grad-linear_decline_rep1.csv")
+
+sim2 <- read.csv("/Volumes/NIKKI2/output_both-edges_no-change/linear_decline/shift-data/shift-data_range-shifts_p0_b1.5_icp0.7_K200_d0.1_r1_d-dist7_sigma0.2_shift-rate0.2_grad-linear_decline_rep1.csv")
+
+sim2 %>%
   arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
   filter(parameter %in% c("q95_y", "q5_y")) %>% 
   mutate(measurement = ifelse(parameter == "q5_y" & t > 550, measurement + 15, measurement)) %>%
@@ -642,15 +705,12 @@ traiing = sim %>%
   theme_bw() +
   theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
-  coord_cartesian(ylim = c(275,400), xlim = c(1250, 1600)) +
+  coord_cartesian(ylim = c(0, 400), xlim = c(0, 2000)) +
   labs(x = "Time", y = "Row", colour = "Beta", title = " ") +
   theme(panel.grid = element_blank()) +
   scale_color_manual(values = c("darkred", "darkblue")) +
   scale_x_continuous(expand = c(0.001, 0.001))+
   scale_y_continuous(expand = c(0.001, 0.001))
-
-
-## save 
 
 
 ## create noise time series for each cell, L time steps long

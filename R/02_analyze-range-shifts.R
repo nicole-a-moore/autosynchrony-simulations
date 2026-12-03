@@ -524,7 +524,7 @@ source("R/functions/plot_range.R")
 ##               plot simulation results               ##
 #########################################################
 ## read in and combine all simulation shift data
-files = list.files("/Volumes/NIKKI2/output/asymptotic_negative/shift-data", full.names = T)
+files = list.files("/Volumes/NIKKI2/output_new/asymptotic_negative/shift-data", full.names = T)
 
 all_sims <- c()
 for(i in 1:length(files)) {
@@ -540,26 +540,14 @@ p = plot_shift_params(all_sims, p = c(0, 1), r = c(1), d = 0.1, sigma = c(0.1, 0
 ggsave(p, path = "outputs/figures/", filename = "figureS1_simulations-all_asymptotic-zero.png", height = 7, width = 15)
 
 
-all_sims %>%
-  mutate(group = paste(p, beta, parameter)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
-  facet_grid(p~d~icp)  +
-  scale_color_gradient2(low = "lightgrey", high = "brown", mid = "red", midpoint = 2)+
-  theme(panel.grid = element_blank())
-
 ## make a figure displaying difference between synchronous/asynchronous and different colours of noise
 box <- data.frame(t = 1:500, y1 = rep(0, 500), y2 = rep(400, 500))
+expectation = data.frame(x = 501:2000, y = 79+0.1*1:1500,
+                  y2 = 121 + 0.1*1:1500)
 
 fig4 = all_sims %>%
-  filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1, ld == 0.01,
-         parameter %in% c("q95_y_", "q5_y"), shift_rate == 0.1, rep==1) %>% 
+  filter(sigma == 0.2, d == 0.1, icp == 0.5, d_dist == 4, r_max == 1, ld == 0.01,
+         parameter %in% c("q95_y", "q5_y"), shift_rate == 0, rep==1) %>% 
   mutate(group = paste(beta, parameter),
          synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
          synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
@@ -578,25 +566,20 @@ fig4 = all_sims %>%
   #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
   theme(panel.grid = element_blank(),
         strip.background =element_rect(fill="white")) +
-  geom_line(data = test, aes(x = x, y = y), inherit.aes = F, colour = "red") +
-  geom_line(data = test, aes(x = x, y = y2), inherit.aes = F, colour = "red") 
+  geom_line(data = expectation, aes(x = x, y = y), inherit.aes = F, colour = "red") +
+  geom_line(data = expectation, aes(x = x, y = y2), inherit.aes = F, colour = "red") 
 
 fig4
-test = data.frame(x = 501:2000, y = 79+0.1*1:1500,
-                  y2 = 121 + 0.1*1:1500)
 
+
+## look at contours
 all_sims %>%
-  filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y"), shift_rate == 0.1, rep==1) %>% 
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep, parameter, shift_rate) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T)) %>%
-  mutate(exp_tracking = (t-500)*shift_rate + t_500) %>%
-  mutate(diff = measurement - exp_tracking) %>%
+  filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1, ld == 0.01,
+         parameter %in% c("abd_q95", "abd_q5", "q95_y", "q5_y"), shift_rate == 0, rep==1, beta == 3) %>% 
   mutate(group = paste(beta, parameter),
          synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
          synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
-  ggplot(aes(x = t, y = diff, colour = beta, group = group)) +
+  ggplot(aes(x = t, y = measurement, colour = parameter, group = group)) +
   geom_line(aes(group = group), alpha = 0.9) + 
   geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
               fill = "white", alpha = 0.8) +
@@ -604,12 +587,15 @@ all_sims %>%
   #theme(legend.position = "none") +
   #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(00, 2000)) +
+  scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
   facet_grid(d~synchrony)  +
-  scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +
   #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
   theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
+        strip.background =element_rect(fill="white")) +
+  geom_line(data = expectation, aes(x = x, y = y), inherit.aes = F, colour = "red") +
+  geom_line(data = expectation, aes(x = x, y = y2), inherit.aes = F, colour = "red") 
+
 
 all_sims %>%
   filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1,

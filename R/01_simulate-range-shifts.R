@@ -22,7 +22,7 @@ simulate_range_shifts_both_edges <- function(p,
   print("Starting!")
   
   ## read in function to generate time series of noise and calculate shift parameters:
-  source("functions/generate_noise_nochange.R")
+  source("functions/generate_noise_new.R")
   source("functions/calculate_shift_params_contour.R")
 
   ######################################################
@@ -49,7 +49,7 @@ simulate_range_shifts_both_edges <- function(p,
     if(t == 1) {
       
       if(fitness_gradient %in% c("asymptotic_negative", "linear_decline")) {
-        asymptote = 0.15
+        asymptote = 0.1
       } else {
         asymptote = 0
       }
@@ -318,7 +318,7 @@ simulate_range_shifts_both_edges <- function(p,
             )
             
             ## gently decrease dispersal probability with distance
-            decay_rate <- 0.1 ## was 0.05, then 0.25
+            decay_rate <- 0.1 
             weights <- exp(-decay_rate * distances)
             
             ## normalize probabilities
@@ -436,7 +436,7 @@ simulate_range_shifts_both_edges <- function(p,
   # }
   
   ## make a new directory
-  new_dir = paste0("output/", fitness_gradient, "/shift-data")
+  new_dir = paste0("output_new/", fitness_gradient, "/shift-data")
   if(!dir.exists(new_dir)) {
     dir.create(new_dir)
   }
@@ -468,15 +468,15 @@ simulate_range_shifts_both_edges <- function(p,
   
   ## delete intermediate files/directories 
   file.remove(files)
-  unlink(paste0("output/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+  unlink(paste0("output_new/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
                 d, "_ld", ld, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate",
                 shift_rate, "_ncol", ncol, "/rep", rep),
          recursive = T)
   
   ## delete folder if empty 
-  if(length(list.files(paste0("output/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+  if(length(list.files(paste0("output_new/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
                 d, "_ld", ld, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate, "_ncol", ncol))) == 0) {
-    unlink(paste0("output/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
+    unlink(paste0("output_new/", fitness_gradient, "/raw-sims/p", p, "_b", beta, "_icp", icp, "_K", K, "_d",
                   d, "_ld", ld, "_r", r, "_d-dist", d_dist, "_sigma", sigma, "_shift-rate", shift_rate, "_ncol", ncol),
            recursive = T)
   } 

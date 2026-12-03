@@ -21,21 +21,16 @@ generate_noise_nochange <- function(beta, ## spectral exponent, between 0 (low a
     ## for the first time series  
     if(x == 1) {
       ## set a shared random element of phase:
-      randf <- runif(524288, 0, 2*pi) 
+      randf <- runif(2^13, 0, 2*pi) 
       
-      ## first, create time series with beta = 0 p = 1 to generate stable range 
+      ## create noise of specified colour & synchrony 
       ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
-      f = 1:524288 ## frequencies 
-      a_stable <- 1/(f^(0/2)) ### amplitudes = 1/f^beta/2 
-      
-      ## now create noise of specified colour & synchrony 
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
-      f = 1:524288 ## frequencies 
+      f = 1:2^13 ## frequencies 
       a <- 1/(f^(beta/2)) ### amplitudes = 1/f^beta/2 
     }
     
     ## apply phase shift
-    phases <- randf + (1-p)*runif(524288, 0, 2*pi)
+    phases <- randf + (1-p)*runif(2^13, 0, 2*pi)
     
     ## calculate wave coeffs and inverse dft
     complex <- a*(cos(phases) + 1i*sin(phases)) ## complex coefficients

@@ -5,11 +5,10 @@
 ## when p = 1, all are synchronous 
 ## when p = 0, all are asynchronous
 ## method adapted from Lögdberg & Wennergren and Cuddington & Yodzis
-generate_noise <- function(beta, ## spectral exponent, between 0 (low autocorelation) and 1 (high autocorrelation)
+generate_noise_nochange <- function(beta, ## spectral exponent, between 0 (low autocorelation) and 1 (high autocorrelation)
                            p, ## synchrony parameter, between 0 (low synchrony) and 1 (high synchrony)
                            n_ts, ## the number of unique time series to create
-                           L1, ## the length of each time series 
-                           L2, 
+                           L,
                            sigma
 ){
   
@@ -19,55 +18,43 @@ generate_noise <- function(beta, ## spectral exponent, between 0 (low autocorela
   x = 1
   while(x <= n_ts) {
   
-    ## for the first time series  
-    if(x == 1) {
+    ## if synchronous, generate a single random phase shift and time series of noise to add to amplitude that is shared among all time series 
+    if(p == 1 & x == 1) {
       ## set a shared random element of phase:
-      randf <- runif(524288, 0, 2*pi) 
+      phases <- runif(2^13, 0, 2*pi) 
       
-      ## first, create time series with beta = 0 p = 1 to generate stable range 
+      ## create noise of specified colour & synchrony 
       ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
-      f = 1:524288 ## frequencies 
-      a_stable <- 1/(f^(0/2)) ### amplitudes = 1/f^beta/2 
+      f = 1:2^13 ## frequencies 
+      a <- 1/(f^(beta/2)) ### amplitudes 
+    }
+    else if(p == 0) {
+      ## generate a new random element of phase:
+      phases <- runif(2^13, 0, 2*pi) 
       
-      ## now create noise of specified colour & synchrony 
-      ## create a series of 1/fB noise as described in Cuddington and Yodzis but without noise
-      f = 1:524288 ## frequencies 
-      a <- 1/(f^(beta/2)) ### amplitudes = 1/f^beta/2 
+      ## create noise of specified colour & synchrony 
+      ## create a series of 1/fB noise as described in Cuddington and Yodzis 
+      f = 1:2^13 ## frequencies 
+      a <- 1/(f^(beta/2)) ### amplitudes = 1/f^beta/2
     }
     
-    ## apply phase shift
-    phases_stable <- randf + (1-0)*runif(524288, 0, 2*pi)
-    phases <- randf + (1-p)*runif(524288, 0, 2*pi)
+    ## multiply generated amplitudes by a bit of random noise
+    a_noise <- a*runif(2^13)
     
     ## calculate wave coeffs and inverse dft
-    complex_stable <- a_stable*(cos(phases_stable) + 1i * sin(phases_stable)) ## complex coefficients
-    noise_stable <- Re(fft(complex_stable, inverse = TRUE))[1:L1] 
-    ## inverse fast fourier transform the coefficients to get the temporal noise series
-    ## crop the noise series to first 1 - L1 points
-    
-    complex <- a*(cos(phases) + 1i*sin(phases)) ## complex coefficients
-    noise_shifting <- Re(fft(complex, inverse = TRUE))[1:L2] 
+    complex <- a_noise*(cos(phases) + 1i*sin(phases)) ## complex coefficients
+    noise <- Re(fft(complex, inverse = TRUE))[1:L] 
     ## inverse fast fourier transform the coefficients to get the temporal noise series
     ## crop the noise series to first 1 - L2 points
     
     ## remove mean and set standard deviation:
-    noise_stable <- noise_stable*1/sqrt(var(noise_stable))*sqrt(sigma^2)
-    noise_stable <- noise_stable - mean(noise_stable)
-    #plot(x = 1:L1, y = noise_stable)
-    noise_shifting <- noise_shifting*1/sqrt(var(noise_shifting))*sqrt(sigma^2)
-    noise_shifting <- noise_shifting - mean(noise_shifting)
-    #noise_shifting(x = 1:L2, y = noise_shifting)
-    noise = c(noise_stable, noise_shifting)
-    #plot(x = 1:(L1+L2), y = noise)
-    
-    ## remove mean from stable and shifting period separately
-    noise[1:L1] = noise[1:L1] - mean(noise[1:L1])
-    noise[(L1+1):(L2+L1)] = noise[(L1+1):(L2+L1)] - mean(noise[(L1+1):(L2+L1)])
-    #plot(x = 1:(L1+L2), y = noise)
+    noise <- noise*1/sqrt(var(noise))*sqrt(sigma^2)
+    noise <- noise - mean(noise)
+    #plot(x = 1:L, y = noise)
     
     ## estimate noise colour from a linear regression of power spectrum:
-    l <- length(noise_shifting)
-    dft <- fft(noise_shifting)/l
+    l <- length(noise)
+    dft <- fft(noise)/l
     amp <- sqrt(Im(dft[-1])^2 + Re(dft[-1])^2) ## get rid of first term (represents DC component - y axis shift)
     amp <- amp[1:(l/2)]	## remove second half of amplitudes (negative half)
     freq <- 1:(l/2)/l ## sampling frequency = period(1 day, 2 days, 3 days.... L/2 days) / length of time series 

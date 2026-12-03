@@ -7,7 +7,7 @@ library(terra)
 ###          sea surface temperature          ###
 #################################################
 ## read in sea surface temperature tile file names 
-files_tas <-  readRDS("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST/NOAA-OISST_sp_files.rds")
+files_tas <-  readRDS("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_sp_files.rds")
 s_filenames <-  str_replace_all(files_tas, "spatial_temps", 's-detrended')
 
 lat <- seq(from = 89.5, to = -89.5, length.out = 180) 
@@ -59,6 +59,15 @@ while(file <= length(files_tas)) {
   print(paste0("On file number: ", file))
 }
 
+## change longitude coordinates for so matches BE data 
+piece1 = crop(all_mosaic, extent(0, 180, -90, 90))
+extent(piece1) <- extent(180, 360, -90, 90)
+
+piece2 = crop(all_mosaic, extent(180, 360, -90, 90))
+extent(piece2) <- extent(0, 180, -90, 90)
+
+all_mosaic <- mosaic(piece1, piece2, fun = mean)
+
 ## save raster
 writeRaster(
   all_mosaic,
@@ -67,7 +76,8 @@ writeRaster(
   overwrite = TRUE
 )
 
-rm(list = c("all_mosaic"))
+rm(list = c("all_mosaic", "piece1", "piece2"))
+
 
 ## read in and mosaic the seasonally-detrended files 
 lon_index = 0
@@ -115,6 +125,15 @@ while(file <= length(s_filenames)) {
   print(paste0("On file number: ", file))
 }
 
+## change longitude coordinates for so matches BE data 
+piece1 = crop(all_mosaic_s, extent(0, 180, -90, 90))
+extent(piece1) <- extent(180, 360, -90, 90)
+
+piece2 = crop(all_mosaic_s, extent(180, 360, -90, 90))
+extent(piece2) <- extent(0, 180, -90, 90)
+
+all_mosaic_s <- mosaic(piece1, piece2, fun = mean)
+
 ## save raster
 writeRaster(
   all_mosaic_s,
@@ -123,7 +142,7 @@ writeRaster(
   overwrite = TRUE
 )
 
-rm(list = c("all_mosaic_s"))
+rm(list = c("all_mosaic_s", "piece1", "piece2"))
 
 ## function to resample resolution of mosaic 
 resample_resolution <- function(rasterstack, filename, resolutions) {
@@ -133,12 +152,12 @@ resample_resolution <- function(rasterstack, filename, resolutions) {
       xmn = 0, xmx = 360,
       ymn = -90, ymx = 90,
       resolution = res,
-      crs = crs(all_mosaic)
+      crs = crs(rasterstack)
     )
     
     ## resample all temperature layers
     all_mosaic_res <- resample(
-      all_mosaic,
+      rasterstack,
       template,
       method = "bilinear"
     )
@@ -164,7 +183,7 @@ resample_resolution(rasterstack = all_mosaic,
 rm(list = c("all_mosaic", "all_mosaic_res"))
 
 all_mosaic_s <- brick("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_s-detrended-temperature-mosaic.grd")
-resample_resolution(rasterstack = all_mosaic, 
+resample_resolution(rasterstack = all_mosaic_s, 
                     filename = "/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_s-detrended-temperature-mosaic.grd",
                     res = resolutions)
 rm(list = c("all_mosaic_s", "all_mosaic_res"))

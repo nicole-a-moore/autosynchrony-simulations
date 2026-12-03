@@ -547,7 +547,7 @@ expectation = data.frame(x = 501:2000, y = 79+0.1*1:1500,
 
 fig4 = all_sims %>%
   filter(sigma == 0.2, d == 0.1, icp == 0.5, d_dist == 4, r_max == 1, ld == 0.01,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0, rep==1) %>% 
+         parameter %in% c("q95_y", "q5_y"), shift_rate == 0.1, rep==1) %>% 
   mutate(group = paste(beta, parameter),
          synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
          synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%

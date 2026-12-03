@@ -1,4 +1,4 @@
-### analyzing berkeley earth historical observations of air temperature 
+### preparing data and analyzing temporal autocorrelation of noaa oisst reanalysis of sea surface temperature 
 library(tidyverse)
 library(ncdf4)
 library(easyNCDF)
@@ -15,68 +15,90 @@ numCores
 
 registerDoParallel(numCores)  # use multicore, set to the number of our cores
 
-
 #################################################
 ###                 filenames                  ## 
 #################################################
-path = "/Volumes/NIKKI2/BerkeleyEarth/"
+path = "/Volumes/NIKKI2/NOAA-OISST/"
 
-filenames <- c("Complete_TAVG_Daily_LatLong1_1880.nc",
-               "Complete_TAVG_Daily_LatLong1_1890.nc",
-               "Complete_TAVG_Daily_LatLong1_1900.nc",
-               "Complete_TAVG_Daily_LatLong1_1910.nc",
-               "Complete_TAVG_Daily_LatLong1_1920.nc",
-               "Complete_TAVG_Daily_LatLong1_1930.nc",
-               "Complete_TAVG_Daily_LatLong1_1940.nc",
-               "Complete_TAVG_Daily_LatLong1_1950.nc",
-               "Complete_TAVG_Daily_LatLong1_1960.nc",
-               "Complete_TAVG_Daily_LatLong1_1970.nc",
-               "Complete_TAVG_Daily_LatLong1_1980.nc",
-               "Complete_TAVG_Daily_LatLong1_1990.nc",
-               "Complete_TAVG_Daily_LatLong1_2000.nc",
-               "Complete_TAVG_Daily_LatLong1_2010.nc",
-               "Complete_TAVG_Daily_LatLong1_2020.nc")
+filenames <- c("sst.day.mean.1981.nc",
+               "sst.day.mean.1982.nc",
+               "sst.day.mean.1983.nc",
+               "sst.day.mean.1984.nc",
+               "sst.day.mean.1985.nc",
+               "sst.day.mean.1986.nc",
+               "sst.day.mean.1987.nc",
+               "sst.day.mean.1988.nc",
+               "sst.day.mean.1989.nc",
+               "sst.day.mean.1990.nc",
+               "sst.day.mean.1991.nc",
+               "sst.day.mean.1992.nc",
+               "sst.day.mean.1993.nc",
+               "sst.day.mean.1994.nc",
+               "sst.day.mean.1995.nc",
+               "sst.day.mean.1996.nc",
+               "sst.day.mean.1997.nc",
+               "sst.day.mean.1998.nc",
+               "sst.day.mean.1999.nc",
+               "sst.day.mean.2000.nc",
+               "sst.day.mean.2001.nc",
+               "sst.day.mean.2002.nc",
+               "sst.day.mean.2003.nc",
+               "sst.day.mean.2004.nc",
+               "sst.day.mean.2005.nc",
+               "sst.day.mean.2006.nc",
+               "sst.day.mean.2007.nc",
+               "sst.day.mean.2008.nc",
+               "sst.day.mean.2009.nc",
+               "sst.day.mean.2010.nc",
+               "sst.day.mean.2011.nc",
+               "sst.day.mean.2012.nc",
+               "sst.day.mean.2013.nc",
+               "sst.day.mean.2014.nc",
+               "sst.day.mean.2015.nc",
+               "sst.day.mean.2016.nc",
+               "sst.day.mean.2017.nc",
+               "sst.day.mean.2018.nc",
+               "sst.day.mean.2019.nc",
+               "sst.day.mean.2020.nc",
+               "sst.day.mean.2021.nc",
+               "sst.day.mean.2022.nc")
 
 #################################################
 ###            resample observations           ## 
 #################################################
 r <- raster(ymx = 90, ymn = -90, xmn = 0, xmx = 360, res = 1) 
-names_tas <- c()
+names_sst <- c()
 i=1
 while (i < length(filenames)+1) {
   # open file, get time variable
   file = paste(path, filenames[i], sep = "")
   nc <- nc_open(file)
-  year <- ncvar_get(nc, "year")
-  month <- ncvar_get(nc, "month")
-  day <- ncvar_get(nc, "day")
+  time <- ncvar_get(nc, "time") ## days since 1800-01-01
   nc_close(nc)
 
-  time <- paste(year, month, day, sep = "/")
-  
-  ## rasterize tas:
-  tas <- stack(file, varname="temperature")
-  clim <- stack(file, varname="climatology")
+  ## calculate date in year, month, day format
+  time = as.Date(time, origin=as.Date("1800-01-01"))
+  time = str_replace_all(time, "\\-", "/")
 
-  extent(tas) <- c(0, 360, -90, 90)
-  extent(clim) <- c(0, 360, -90, 90)
+  ## rasterize sst:
+  sst <- stack(file, varname="sst")
+  extent(sst) <- c(0, 360, -90, 90)
 
   if (any(str_detect(time, "2/29"))) {
     ly_days <- which(str_detect(time, "2/29"))
     ly_days <- ly_days[!ly_days %in% which(str_detect(time, "12/29"))]
-    tas <- tas[[-ly_days]]
-    time <- time[-ly_days]
+    if(length(ly_days) !=0) {
+      sst <- sst[[-ly_days]]
+      time <- time[-ly_days]
+    }
   }
-  
-  ## add climatology to anomaly
-  tas <- tas + clim
 
   #####      STANDARDIZE TO 1X1 DEGREE GRID   #####
   ## raster object of desired resolution/extent
-  rtas <- resample(tas, r, method = 'bilinear',
-                     filename = paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/resampled_tas_",
+  rsst <- resample(sst, r, method = 'bilinear',
+                     filename = paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/resampled_sst_",
                                       filenames[i], sep = ""), overwrite = T)
-  names_tas <- append(names_tas, paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/resampled_tas_", filenames[i], 
+  names_sst <- append(names_sst, paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/resampled_sst_", filenames[i], 
                                        sep = ""))
   
   
@@ -84,28 +106,28 @@ while (i < length(filenames)+1) {
   i = i+1
 }
 
-saveRDS(names_tas, "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/tas_filenames.rds")
+saveRDS(names_sst, "/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/resamp_filenames.rds")
 
 
 ## get paths and filenames 
-files_tas <- readRDS("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/tas_filenames.rds")
+files_sst <- readRDS("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/resamp_filenames.rds")
 
 ## make date vector
-## first date: 1880/1/1
-## last date: 2022/07/31
-dates <- paste(rep(seq(1880, 2022), each = 365), ".", rep(seq(1:365), 141), sep = "")
-dates <- dates[1:which(dates == "2022.212")]
+## first date: 1981/09/01
+## last date: 2022/3/13
+dates <- paste(rep(seq(1981, 2022), each = 365), ".", rep(seq(1:365), 41), sep = "")
+dates <- dates[244:(41*365+72)]
 
 first_date = which(dates == "1982.1")
 last_date = which(dates == "2022.1")
 
 dates_new = dates[first_date:last_date]
 
-reorganize_GCM(filenames = files_tas)
+reorganize_GCM(filenames = files_sst)
 
 ## detrend and make spatial chunks 
 reorganize_GCM <- function(filenames) {
-
+  
   #####       REORGANIZE INTO SPATIAL CHUNKS      #####
   ## to detrend and perform sliding spectral analysis, need the whole time series for each location at once
   ## to satisfy this requirement while avoiding memory exhaustion, reorganize data
@@ -148,7 +170,7 @@ reorganize_GCM <- function(filenames) {
     
     ## crop to just desired date range
     temps_df = temps_df[,,first_date:last_date]
-  
+    
     ## loop through cells in spatial chunk, removing outliers and interpolating missing vals in time series
     l_detrended_temps <- s_detrended_temps <- temps_df
     x = 1 ## longitude
@@ -226,7 +248,7 @@ reorganize_GCM <- function(filenames) {
             s_detrended_temps[y,x,] <- rep(NA, length(dates_new))
           }
           
-          print(paste("Done detrending and interpolating x ", x,  " y ", y, " of chunk #", count, sep = ""))
+          print(paste("Done detrending and interpolating x ", x,  " y ", y, " of chunk #", count,sep = ""))
         }
         y = y + 1
       }
@@ -234,15 +256,15 @@ reorganize_GCM <- function(filenames) {
     }
     
     ## save:
-    sp_files[count] <- paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_spatial_temps_lon-", lon_bound1,"-", lon_bound2,
+    sp_files[count] <- paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_spatial_temps_lon-", lon_bound1,"-", lon_bound2,
                              "_lat-", lat_bound1, "-", lat_bound2, ".nc", sep = "")
-    ArrayToNc(temps_df, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_spatial_temps_lon-", lon_bound1,"-", lon_bound2,
+    ArrayToNc(temps_df, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_spatial_temps_lon-", lon_bound1,"-", lon_bound2,
                                           "_lat-", lat_bound1, "-", lat_bound2,".nc", sep = ""))
-    ArrayToNc(l_detrended_temps, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_l-detrended_lon-", lon_bound1,"-", lon_bound2,
+    ArrayToNc(l_detrended_temps, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_l-detrended_lon-", lon_bound1,"-", lon_bound2,
                                                    "_lat-", lat_bound1, "-", lat_bound2,".nc", sep = ""))
-    ArrayToNc(s_detrended_temps, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended_lon-", lon_bound1,"-", lon_bound2,
+    ArrayToNc(s_detrended_temps, file_path = paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_s-detrended_lon-", lon_bound1,"-", lon_bound2,
                                                    "_lat-", lat_bound1, "-", lat_bound2,".nc", sep = ""))
-  
+    
     ## advance lat and lon indecies to move to next spatial chunk
     if (count %in% c(6, 12)) {
       lat_index <- lat_index - 60
@@ -256,15 +278,16 @@ reorganize_GCM <- function(filenames) {
     count = count + 1
   }
   
-  saveRDS(sp_files, paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_sp_files.rds", sep = ""))
+  saveRDS(sp_files, paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_sp_files.rds", sep = ""))
   ## returns list of spatial chunk filenames 
   return(sp_files)
 }
 
+reorganize_GCM(filenames = files_sst)
 
 
-## calculate spectral exponent after getting rid of sea in tas
-sp_files_tas <- readRDS("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_sp_files.rds")
+## calculate spectral exponent after getting rid of sea in sst
+sp_files_sst <- readRDS("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_sp_files.rds")
 
 ##############################################
 #####              FUNCTIONS:           ######
@@ -313,8 +336,7 @@ spectral_exponent_calculator_PSD <- function(ts_window, l) {
   spectral <- data.frame(freq = freq, power = amp^2)
   
   # plot spectrum:
-  # gg = spectral %>%
-  #   filter(freq < 1/8*max(spectral$freq)) %>%
+  # spectral %>%
   #   ggplot(aes(x = freq, y = power)) + geom_line() +
   #   scale_y_log10() + scale_x_log10() + geom_smooth(method = "lm")
 
@@ -348,7 +370,7 @@ spectral_exponent_calculator_AWC <- function(ts_window, N) {
   wavelets <- biwavelet::wt(data.frame(time = 1:N, val = ts_window), do.sig = F)
   
   ## b. calculate arithmetic mean with respect to the translation coefficient (b)
-  data <- data.frame(avg_wavelet_coeff = rowMeans(sqrt(wavelets$power)), period = wavelets$period)
+  data <- data.frame(avg_wavelet_coeff = rowMeans(sqrt(wavelets$power), na.rm = TRUE), period = wavelets$period)
   
   # # plot average coefficients versus period on a log–log plot
   # ggplot(data = data, aes(x = period, y = avg_wavelet_coeff)) +
@@ -372,9 +394,8 @@ spectral_exponent_calculator_AWC <- function(ts_window, N) {
 ## returns a list containing: 
 ##      - matrix of change in spectral exponents using each window width
 ##      - data frame of spectral exponents within each sliding window across all locations and for all window widths 
-
 calculate_spectral_exponent <- function(names) {
-
+  
   l_filenames <- str_replace_all(names, "spatial_temps", 'l-detrended')
   s_filenames <-  str_replace_all(names, "spatial_temps", 's-detrended')
   
@@ -432,27 +453,27 @@ calculate_spectral_exponent <- function(names) {
           ## get length of non-NA values
           L = length(which(!is.na(local_ts$l_temp)))
           first = first(which(!is.na(local_ts$l_temp)))
-
+          
           ## preprocess the time series:
           ## a. subtracting mean
           ts_s_all <- local_ts$s_temp[first:nrow(local_ts)] - mean(local_ts$s_temp[first:nrow(local_ts)])
           ts_l_all <- local_ts$l_temp[first:nrow(local_ts)] - mean(local_ts$l_temp[first:nrow(local_ts)])
-     
+          
           ## b. windowing - multiply by a parabolic window
           window_s <- parabolic_window(series = ts_s_all, N = L)
           window_l <- parabolic_window(series = ts_l_all, N = L)
           ts_s_all <- ts_s_all*window_s
           ts_l_all <- ts_l_all*window_l
-      
+          
           ## c. bridge detrending (endmatching)
           ## ie. subtracting from the data the line connecting the first and last points of the series
           ts_s_all <- bridge_detrender(windowed_series = ts_s_all, N = L)
           ts_l_all <- bridge_detrender(windowed_series = ts_l_all, N = L)
-       
+          
           ## calculate spectral exponent in window using PSD and AWC methods
           s_exp_PSD_all <- spectral_exponent_calculator_PSD(ts_s_all, l = L)
           l_exp_PSD_all <- spectral_exponent_calculator_PSD(ts_l_all, l = L)
-      
+          
           s_exp_PSD_low_all <- s_exp_PSD_all[[1]]
           s_exp_PSD_high_all <- s_exp_PSD_all[[2]]
           s_exp_PSD_all_all <- s_exp_PSD_all[[3]]
@@ -460,16 +481,16 @@ calculate_spectral_exponent <- function(names) {
           l_exp_PSD_low_all <- l_exp_PSD_all[[1]]
           l_exp_PSD_high_all <- l_exp_PSD_all[[2]]
           l_exp_PSD_all_all <- l_exp_PSD_all[[3]]
-        
+          
           ## create data frame to save values 
           spectral_exponent_df <- data.frame("s_exp_PSD_low_all" = s_exp_PSD_low_all, 
-                                                   "s_exp_PSD_high_all" = s_exp_PSD_high_all, 
-                                                   "s_exp_PSD_all_all" = s_exp_PSD_all_all,
-                                                   "l_exp_PSD_low_all" = l_exp_PSD_low_all,
-                                                   "l_exp_PSD_high_all" = l_exp_PSD_high_all,
-                                                   "l_exp_PSD_all_all" = l_exp_PSD_all_all,
-                                                   "lat" = lat[y + lat_index],
-                                                   "lon" = lon[x + lon_index])
+                                             "s_exp_PSD_high_all" = s_exp_PSD_high_all, 
+                                             "s_exp_PSD_all_all" = s_exp_PSD_all_all,
+                                             "l_exp_PSD_low_all" = l_exp_PSD_low_all,
+                                             "l_exp_PSD_high_all" = l_exp_PSD_high_all,
+                                             "l_exp_PSD_all_all" = l_exp_PSD_all_all,
+                                             "lat" = lat[y + lat_index],
+                                             "lon" = lon[x + lon_index])
           spectral_exponent_df
         }
       }
@@ -481,7 +502,7 @@ calculate_spectral_exponent <- function(names) {
       
       x = x + 1
     }
-   
+    
     ## bind rows in list into data frame
     spec_exp_df <- data.frame(do.call(rbind, spec_exp_list), stringsAsFactors = FALSE)
     
@@ -490,14 +511,14 @@ calculate_spectral_exponent <- function(names) {
     
     ## add filename to list:
     if(count == 1) {
-      se_filenames <- paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_spec-exp_long-", 
+      se_filenames <- paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_spec-exp_long-", 
                             lon_index,"-", lon_index + 60, "_lat-",
                             90-lat_index,"-", 90-lat_index-60,
                             ".csv", sep = "")
     }
     else {
       se_filenames <- append(se_filenames,
-                             paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_spec-exp_long-", 
+                             paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/NOAA-OISST_spec-exp_long-", 
                                    lon_index,"-", lon_index + 60,"_lat-",
                                    90-lat_index,"-", 90-lat_index-60,  
                                    ".csv", sep = ""))
@@ -524,19 +545,17 @@ calculate_spectral_exponent <- function(names) {
     count = count + 1
   }
   
-  saveRDS(se_filenames, paste("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/se_filenames.rds", sep = ""))
+  saveRDS(se_filenames, paste("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/se_filenames.rds", sep = ""))
   
   return(se_filenames)
 }
 
-se_filenames_tas <- readRDS("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/se_filenames.rds")
-
-
+se_filenames_sst <- readRDS("/Volumes/NIKKI2/temperature-data-analysis/NOAA-OISST/se_filenames.rds")
 
 ######################################################################################################################
 #####    make data frame that has lat, lon, first ts noise colour, whole ts noise colour, and change in colour  ######
 ######################################################################################################################
-se_filenames = se_filenames_tas
+se_filenames = se_filenames_sst
 file = 1
 while (file <= length(se_filenames)) {
   
@@ -561,47 +580,9 @@ while (file <= length(se_filenames)) {
   file = file + 1
 }
 
-saveRDS(data, "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_noise-colour.rds")
+saveRDS(data, "outputs/data-processed/temperature-data-analysis/NOAA-OISST_noise-colour.rds")
 
-data <- readRDS("outputs/data-processed/temperature-data-analysis/BerkeleyEarth_noise-colour.rds")
-
-## plot low spectral exponent measured across entire time period on a map
-s_spec_exp = data %>%
-  select(lat, lon, s_exp_PSD_all_all) %>%
-  unique()
-
-s_spec_exp %>%
-  ggplot(aes(x = lon, y = lat, fill = s_exp_PSD_all_all)) +
-  geom_raster() +
-  coord_fixed() +
-  scale_fill_gradient2(high = "red", low = "black", mid = "lightgrey", na.value = "white", limits = c(0,3), midpoint = 1.5) +
-  labs(fill = "Spectral exponent") +
-  theme(panel.background = element_rect(fill = "white", colour = "white"), 
-        panel.grid = element_blank())
-
-sub_oc <- read.csv("data-processed/NOAA-OISST/spec-exp-map.csv")
-
-sub_oc$lon = ifelse(sub_oc$lon > 180, sub_oc$lon - 360, sub_oc$lon)
-sub$lon = sub$lon-180
-
-sub_oc%>%
-  ggplot(aes(x = lon, y = lat, fill = s_spec_exp_PSD_low)) +
-  geom_raster() +
-  coord_fixed() +
-  scale_fill_gradient(high = "#FF5C7A", low = "#FFFFFF", na.value = "grey",
-                      limits = c(-0.25, 3)) +
-  labs(fill = "Spectral\nexponent") +
-  theme(panel.background = element_blank(),
-        panel.grid = element_blank()) +
-  geom_raster(data = sub, aes(x = lon, y = lat, fill = s_spec_exp_PSD_low_all)) +
-  labs(x = "°Longitude", y = "°Latitude") +
-  scale_x_continuous(breaks = c(-180, -150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180),
-                     expand = c(0,0)) +
-  scale_y_continuous(breaks = c(-90, -60, -30, 0, 30, 60, 90), expand = c(0,0))
-
-ggsave(filename = "map-of-historical-spectral-exponent.png", 
-       path = "figures/proposal", width = 8, height = 6)
-  
+data <- readRDS("outputs/data-processed/temperature-data-analysis/NOAA-OISST_noise-colour.rds")
 
 
 ##################################
@@ -617,15 +598,12 @@ create_rasterStack <- function(se_filenames) {
   ## combine all spectral exponent csvs into one big dataframe
   file = 1
   while (file < length(se_filenames) + 1) {
-    if(file.exists(se_filenames[file])) { 
-      if (file == 1) {
-        spec_exp <- read.csv(se_filenames[file])
-      }
-      else {
-        spec_exp <- rbind(spec_exp, read.csv(se_filenames[file]))
-      }
+    if (file == 1) {
+      spec_exp <- read.csv(se_filenames[file])
     }
-    
+    else {
+      spec_exp <- rbind(spec_exp, read.csv(se_filenames[file]))
+    }
     print(paste("Reading file #", file, "/", length(se_filenames), sep = ""))
     file = file + 1
   }
@@ -640,7 +618,7 @@ create_rasterStack <- function(se_filenames) {
                                            "9 years", "10 years"))
   
   ## get rid of ones with large chunks of ts missing
-  mosaic <- readRDS("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/missing-data-count.rds")
+  mosaic <- readRDS("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/missing-data-count.rds")
   ## make a mask to get rid of ones with more than 10000 missing values
   gt_10000 <- mosaic
   gt_10000[mosaic >= 10000] <- 1
@@ -780,14 +758,14 @@ create_rasterStack <- function(se_filenames) {
     names(ww_split)
   
   ## save the rasterstack 
-  saveRDS(l_stack_list_PSD_low, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarthl_stack_list_PSD_low.rds", sep = ""))
-  saveRDS(s_stack_list_PSD_low, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarths_stack_list_PSD_low.rds", sep = ""))
-  saveRDS(l_stack_list_AWC, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarthl_stack_list_AWC.rds", sep = ""))
-  saveRDS(s_stack_list_AWC, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarths_stack_list_AWC.rds", sep = ""))
-  saveRDS(l_stack_list_PSD_high, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarthl_stack_list_PSD_high.rds", sep = ""))
-  saveRDS(s_stack_list_PSD_high, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarths_stack_list_PSD_high.rds", sep = ""))
-  saveRDS(l_stack_list_PSD_all, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarthl_stack_list_PSD_all.rds", sep = ""))
-  saveRDS(s_stack_list_PSD_all, paste("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/BerkeleyEarths_stack_list_PSD_all.rds", sep = ""))
+  saveRDS(l_stack_list_PSD_low, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_l_stack_list_PSD_low.rds", sep = ""))
+  saveRDS(s_stack_list_PSD_low, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_s_stack_list_PSD_low.rds", sep = ""))
+  saveRDS(l_stack_list_AWC, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_l_stack_list_AWC.rds", sep = ""))
+  saveRDS(s_stack_list_AWC, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_s_stack_list_AWC.rds", sep = ""))
+  saveRDS(l_stack_list_PSD_high, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_l_stack_list_PSD_high.rds", sep = ""))
+  saveRDS(s_stack_list_PSD_high, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_s_stack_list_PSD_high.rds", sep = ""))
+  saveRDS(l_stack_list_PSD_all, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_l_stack_list_PSD_all.rds", sep = ""))
+  saveRDS(s_stack_list_PSD_all, paste("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/NOAA-OISST_s_stack_list_PSD_all.rds", sep = ""))
 
   stacks <- list(l_stack_list_PSD_low, s_stack_list_PSD_low, 
                  l_stack_list_AWC, s_stack_list_AWC,
@@ -799,8 +777,6 @@ create_rasterStack <- function(se_filenames) {
 }
 
 
-
-
 spec_exp %>%
   filter(time_window_width == "10 years") %>%
   gather(key = "exp_type", value = "spec_exp", c(s_spec_exp_PSD_high, s_spec_exp_PSD_all, s_spec_exp_PSD_low,
@@ -853,114 +829,88 @@ spec_exp %>%
   labs(x = "Time window start year", y = "Spectral exponent") +
   geom_smooth(method = "lm", se = F) + facet_wrap(~lat_lon)
 
-## lat -83.5, lon 161.5
-## count = 5,  x = 42, y = 54
-## example of ts with first half missing
+write.csv(spec_exp, "/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/spec_exp_qc.csv", row.names = F)
 
-## look at missingness
-mosaic <- readRDS("/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/missing-data-count.rds")
-plot(mosaic)
-hist(values(mosaic))
-lots <- mosaic
-lots[mosaic == 51830] <- NA
-lots[mosaic < 10000 & mosaic != 51830] <- 0
-lots[mosaic >= 10000 & mosaic != 51830] <- 1
-plot(lots)
+### comparing resutls gcm to results from observations
+spec_exp_noaa <- read.csv("/Volumes/NIKKI/CMIP5-GCMs/NOAA-OISST/spec_exp_qc.csv")
+spec_exp_noaa$dataset <- "NOAA-OISST"
 
-little <- mosaic
-little[mosaic > 10000] <- 51830
-little[little == 51830] <- NA
+spec_exp_berk <- read.csv("data-processed/BerkeleyEarth/spec_exp_qc.csv")
+spec_exp_berk$dataset = "Berkley Earth"
 
-plot(little)
+spec_exp_gcm <- read.csv("data-processed/GCM_spec_exp.csv")
+spec_exp_gcm$dataset = "GCM"
 
-## make a mask to get rid of ones with more than 10000 missing values
-gt_10000 <- mosaic
-gt_10000[mosaic >= 10000] <- 1
-gt_10000[mosaic < 10000] <- NA
-plot(gt_10000)
+## get rid of air temperature for places in the ocean:
+spec_exp_gcm$lat_lon <- paste(spec_exp_gcm$lat, spec_exp_gcm$lon)
 
-## get lats and lons 
-gt_10000 <- data.frame(rasterToPoints(gt_10000))
+spec_exp_gcm <- spec_exp_gcm %>%
+  filter(lat_lon %in% spec_exp_berk$lat_lon)
 
-## filter spec exp to exclude cells in gt_10000
-spec_exp <- mutate(spec_exp, lat_lon = paste(lat, lon))
-gt_10000 <- mutate(gt_10000, lat_lon = paste(y, x))
+## rasterize and plot to make sure it worked:
+spec_exp_gcm %>%
+  filter(time_window_width == "5 years", window_start_year == "1871") %>%
+  unique() %>%
+  select(lon, lat, l_spec_exp_PSD_low) %>%
+  rasterFromXYZ() %>%
+  plot()
 
-sub_spec_exp <- filter(spec_exp, !lat_lon %in% gt_10000$lat_lon)
+spec_exp_berk = select(spec_exp_berk, -lat_lon)
+spec_exp_gcm = select(spec_exp_gcm, -lat_lon)
+spec_exp_noaa = select(spec_exp_noaa, -lat_lon)
 
-sub_spec_exp %>%
+spec_exp_berk <- spec_exp_berk[-which(!colnames(spec_exp_berk) %in% colnames(spec_exp_gcm))]
+spec_exp_noaa <- spec_exp_noaa[-which(!colnames(spec_exp_noaa) %in% colnames(spec_exp_gcm))]
+
+spec = rbind(spec_exp_berk, spec_exp_noaa) %>%
+  rbind(., spec_exp_gcm)
+
+#### ADD PSD_ALL LATER
+
+## add in the era 40 data
+spec_exp_era_sst <- read.csv("data-processed/ERA-40/spec_exp_qc_sst.csv")
+spec_exp_era_sst$dataset = "ERA-40 sst"
+
+spec_exp_era_tas <- read.csv("data-processed/ERA-40/spec_exp_qc_tas.csv")
+spec_exp_era_tas$dataset = "ERA-40 tas"
+
+spec_exp_era_tas <- spec_exp_era_tas[-which(!colnames(spec_exp_era_tas) %in% colnames(spec_exp_gcm))]
+spec_exp_era_sst <- spec_exp_era_sst[-which(!colnames(spec_exp_era_sst) %in% colnames(spec_exp_gcm))]
+
+spec = rbind(spec_exp_era_sst, spec) %>%
+  rbind(., spec_exp_era_tas) 
+
+spec <- spec %>%
   filter(time_window_width == "10 years") %>%
-  gather(key = "exp_type", value = "spec_exp", c(s_spec_exp_PSD_high, s_spec_exp_PSD_all, s_spec_exp_PSD_low,
-                                                 s_spec_exp_AWC)) %>%
-  filter(!is.na(spec_exp)) %>%
-  group_by(window_start_year, exp_type) %>% ## group data by window start year
+  gather(key = "exp_type", value = "spec_exp", 
+         c(s_spec_exp_PSD_high, s_spec_exp_PSD_low,s_spec_exp_AWC)) %>%
+  filter(!is.na(spec_exp)) 
+
+## only berk, gcm, noaa
+spec %>%
+  filter(!dataset %in% c("ERA-40 sst", "ERA-40 tas")) %>%
+  group_by(window_start_year, exp_type, dataset) %>% ## group data by window start year
   mutate(mean_spec_exp = mean(spec_exp)) %>% ## calculate average spectral exponent across all locations for each window 
-  select(window_start_year, mean_spec_exp) %>%
+  select(window_start_year, mean_spec_exp, dataset) %>%
   unique() %>%
-  ggplot(., aes(x = window_start_year, y = mean_spec_exp, colour = exp_type)) + geom_point() +
+  ggplot(., aes(x = window_start_year, y = mean_spec_exp, colour = dataset, shape = dataset)) + geom_point() +
   theme_light() +
-  labs(x = "Time window start year", y = "Mean spectral exponent") + 
-  geom_smooth(method = "lm")  
+  labs(x = "Time window start year", y = "Mean spectral exponent", shape = "", colour = "") + 
+  geom_smooth(method = "lm") +
+  facet_wrap(~exp_type)
 
-sub_spec_exp %>%
-  filter(time_window_width == "10 years") %>%
-  gather(key = "exp_type", value = "spec_exp", c(l_spec_exp_PSD_high, l_spec_exp_PSD_all, l_spec_exp_PSD_low,
-                                                 l_spec_exp_AWC)) %>%
-  filter(!is.na(spec_exp)) %>%
-  group_by(window_start_year, exp_type) %>% ## group data by window start year
-  mutate(mean_spec_exp = mean(spec_exp)) %>% ## calculate average spectral exponent across all locations for each window
-  select(window_start_year, mean_spec_exp) %>%
+## all
+spec %>%
+  group_by(window_start_year, exp_type, dataset) %>% ## group data by window start year
+  mutate(mean_spec_exp = mean(spec_exp)) %>% ## calculate average spectral exponent across all locations for each window 
+  select(window_start_year, mean_spec_exp, dataset) %>%
   unique() %>%
-  ggplot(., aes(x = window_start_year, y = mean_spec_exp, colour = exp_type)) + geom_point() +
+  ggplot(., aes(x = window_start_year, y = mean_spec_exp, colour = dataset, shape = dataset)) + geom_point() +
   theme_light() +
-  labs(x = "Time window start year", y = "Mean spectral exponent") +
-  geom_smooth(method = "lm")
+  labs(x = "Time window start year", y = "Mean spectral exponent", shape = "", colour = "") + 
+  geom_smooth(method = "lm") +
+  facet_wrap(~exp_type)
 
-sub_spec_exp %>%
-  filter(time_window_width == "10 years") %>%
-  gather(key = "exp_type", value = "spec_exp", c(s_spec_exp_PSD_high, s_spec_exp_PSD_all, s_spec_exp_PSD_low,
-                                                 s_spec_exp_AWC)) %>%
-  filter(!is.na(spec_exp)) %>%
-  mutate(lat_lon = paste(lat, lon)) %>%
-  filter(lat_lon %in% unique(.$lat_lon)[c(1,40,2000,900,10000)]) %>%
-  ggplot(., aes(x = window_start_year, y = spec_exp, colour = exp_type)) + geom_point() +
-  theme_light() +
-  labs(x = "Time window start year", y = "Spectral exponent") +
-  geom_smooth(method = "lm", se = F) + facet_wrap(~lat_lon)
-
-write.csv(sub_spec_exp, "/Volumes/NIKKI2/CMIP5-GCMs/BerkeleyEarth/spec_exp_qc.csv", row.names = F)
-
-
-## example plots of frankenstein series
-first_spec_exp <- data %>%
-  select(lat, lon, time_window_width, s_spec_exp_PSD_low, window_start_year) %>%
-  filter(time_window_width == "5 years") %>%
-  group_by(lat, lon) %>%
-  filter(window_start_year == min(window_start_year)) %>%
-  ungroup() %>%
-  select(lat, lon, s_spec_exp_PSD_low) %>%
-  unique() %>%
-  rename("first_spec_exp" = s_spec_exp_PSD_low)
-
-new <- data %>%
-  filter(time_window_width == "5 years") %>%
-  select(lat, lon, s_spec_exp_PSD_low, window_start_year) %>%
-  left_join(., first_spec_exp) 
-
-new %>%
-  mutate(lat_lon = paste(lat, lon)) %>%
-  filter(lat_lon %in% unique(.$lat_lon)[sample(1:907, 20)]) %>%
-  ggplot(aes(x = window_start_year, y = s_spec_exp_PSD_low)) + geom_point(colour = "red", size = 0.5) +
-  facet_wrap(~lat_lon) +
-  geom_point(aes(y = first_spec_exp), colour = "lightblue", size = 0.5) +
-  labs(x = "Year", y = "Spectral exponent (low freq)")
-
-new %>%
-  mutate(lat_lon = paste(lat, lon)) %>%
-  filter(lat_lon %in% unique(.$lat_lon)[1]) %>%
-  ggplot(aes(x = window_start_year, y = s_spec_exp_PSD_low)) + geom_point(colour = "red") +
-  facet_wrap(~lat_lon)  +
-  labs(x = "Year", y = "Spectral exponent (low freq)")
 
 
 

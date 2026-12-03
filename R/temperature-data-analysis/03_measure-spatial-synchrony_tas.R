@@ -1,4 +1,4 @@
-## measure spatial synchrony of temperature
+## measure spatial synchrony of air surface temperatures
 library(tidyverse)
 library(raster)
 library(terra)
@@ -6,7 +6,7 @@ library(terra)
 #################################################
 ###          air surface temperature          ###
 #################################################
-## read in non-detrended air temperature file names 
+## read in air surface temperature tile file names 
 files_tas <-  readRDS("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_sp_files.rds")
 s_filenames <-  str_replace_all(files_tas, "spatial_temps", 's-detrended')
 
@@ -62,7 +62,7 @@ while(file <= length(files_tas)) {
 ## save raster
 writeRaster(
   all_mosaic,
-  filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_temperature-mosaic.grd",
+  filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic.grd",
   format = "raster",
   overwrite = TRUE
 )
@@ -118,88 +118,56 @@ while(file <= length(s_filenames)) {
 ## save raster
 writeRaster(
   all_mosaic_s,
-  filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_s-detrended-temperature-mosaic.grd",
+  filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic.grd",
   format = "raster",
   overwrite = TRUE
 )
 
 rm(list = c("all_mosaic_s"))
 
-## resample the temperatures to 2 degree x 2 degree grid, then 3 degree x 3 degree grid 
-all_mosaic <- brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_temperature-mosaic.grd")
-
+## function to resample resolution of mosaic 
+resample_resolution <- function(rasterstack, filename, resolutions) {
+  for (res in resolutions) {
+    ## create global template
+    template <- raster(
+      xmn = 0, xmx = 360,
+      ymn = -90, ymx = 90,
+      resolution = res,
+      crs = crs(all_mosaic)
+    )
+    
+    ## resample all temperature layers
+    all_mosaic_res <- resample(
+      all_mosaic,
+      template,
+      method = "bilinear"
+    )
+    
+    ## save output
+    writeRaster(
+      all_mosaic_res,
+      filename = str_replace_all(filename, ".grd", paste0("-", res, "deg.grd")),
+      overwrite = TRUE
+    )
+    
+    print(all_mosaic_res)
+  }
+}
 ## resolutions to generate
 resolutions <- c(2, 3)
 
-## output directory
-out_dir <- "/Volumes/NIKKI2/temperature-data-analysis/"
-
-for (res in resolutions) {
-  ## create global template
-  template <- raster(
-    xmn = 0, xmx = 360,
-    ymn = -90, ymx = 90,
-    resolution = res,
-    crs = crs(all_mosaic)
-  )
-  
-  ## resample all temperature layers
-  all_mosaic_res <- resample(
-    all_mosaic,
-    template,
-    method = "bilinear"
-  )
-  
-  ## save output
-  writeRaster(
-    all_mosaic_res,
-    filename = paste0(
-      out_dir,
-      "BerkeleyEarth_temperature-mosaic-",
-      res, "deg.grd"
-    ),
-    overwrite = TRUE
-  )
-  
-  print(all_mosaic_res)
-}
-
+## resample the temperatures to 2 degree x 2 degree grid, then 3 degree x 3 degree grid 
+all_mosaic <- brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic.grd")
+resample_resolution(rasterstack = all_mosaic, 
+                    filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic.grd",
+                    res = resolutions)
 rm(list = c("all_mosaic", "all_mosaic_res"))
 
-all_mosaic_s <- brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_s-detrended-temperature-mosaic.grd")
-
-for (res in resolutions) {
-  ## create global template
-  template <- raster(
-    xmn = 0, xmx = 360,
-    ymn = -90, ymx = 90,
-    resolution = res,
-    crs = crs(all_mosaic_s)
-  )
-  
-  ## resample all temperature layers
-  all_mosaic_res <- resample(
-    all_mosaic_s,
-    template,
-    method = "bilinear"
-  )
-  
-  ## save output
-  writeRaster(
-    all_mosaic_res,
-    filename = paste0(
-      out_dir,
-      "BerkeleyEarth_s-detrended-temperature-mosaic-",
-      res, "deg.grd"
-    ),
-    overwrite = TRUE
-  )
-  
-  print(all_mosaic_res)
-}
-
+all_mosaic_s <- brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic.grd")
+resample_resolution(rasterstack = all_mosaic, 
+                    filename = "/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic.grd",
+                    res = resolutions)
 rm(list = c("all_mosaic_s", "all_mosaic_res"))
-
 
 ## function to calculate pairwise pearson correlations 
 calculate_pairwise_pearson <- function(rasterstack, filename) {
@@ -284,31 +252,50 @@ calculate_pairwise_pearson <- function(rasterstack, filename) {
 }
 
 ## call function on normal and seasonally-detrended temperature mosaics
-all_mosaic = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_temperature-mosaic.grd")
+all_mosaic = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic.grd")
 cor_raster = calculate_pairwise_pearson(rasterstack = all_mosaic, 
-                                        filename = "outputs/data-processed/temperature-data-analysis/BerkelyEarth_mean_pairwise_cor.tiff")
+                                        filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_mean_pairwise_cor.tiff")
 rm(list = c("all_mosaic"))
 
-all_mosaic_s = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_s-detrended-mosaic.grd")
+all_mosaic_s = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic.grd")
 cor_raster_s = calculate_pairwise_pearson(rasterstack = all_mosaic_s, 
-                                        filename = "outputs/data-processed/temperature-data-analysis/BerkelyEarth_s-detrended_mean_pairwise_cor.tiff")
+                                        filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor.tiff")
 rm(list = c("all_mosaic_s"))
 
 plot(cor_raster)
 plot(cor_raster_s)
 
 ## 2 degree resolution 
-all_mosaic = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_temperature-mosaic-2deg.grd")
+all_mosaic = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic-2deg.grd")
 cor_raster = calculate_pairwise_pearson(rasterstack = all_mosaic, 
-                                        filename = "outputs/data-processed/temperature-data-analysis/BerkelyEarth_mean_pairwise_cor_2deg.tiff")
+                                        filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_mean_pairwise_cor_2deg.tiff")
 rm(list = c("all_mosaic"))
 
-all_mosaic_s = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth_s-detrended-mosaic-2deg.grd")
+all_mosaic_s = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic-2deg.grd")
 cor_raster_s = calculate_pairwise_pearson(rasterstack = all_mosaic_s, 
-                                          filename = "outputs/data-processed/temperature-data-analysis/BerkelyEarth_s-detrended_mean_pairwise_cor_2deg.tiff")
+                                          filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor_2deg.tiff")
 rm(list = c("all_mosaic_s"))
 
+plot(cor_raster)
+plot(cor_raster_s)
 
+## 3 degree resolution
+all_mosaic = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_temperature-mosaic-3deg.grd")
+cor_raster = calculate_pairwise_pearson(rasterstack = all_mosaic, 
+                                        filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_mean_pairwise_cor_3deg.tiff")
+rm(list = c("all_mosaic"))
 
+all_mosaic_s = brick("/Volumes/NIKKI2/temperature-data-analysis/BerkeleyEarth/BerkeleyEarth_s-detrended-temperature-mosaic-3deg.grd")
+cor_raster_s = calculate_pairwise_pearson(rasterstack = all_mosaic_s, 
+                                          filename = "outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor_3deg.tiff")
+rm(list = c("all_mosaic_s"))
 
+## compare across scales
+cor = raster("outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor.tiff")
+cor2 = raster("outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor_2deg.tiff")
+cor3 = raster("outputs/data-processed/temperature-data-analysis/BerkeleyEarth_s-detrended_mean_pairwise_cor_3deg.tiff")
+
+plot(cor)
+plot(cor2)
+plot(cor3)
 

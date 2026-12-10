@@ -69,7 +69,7 @@ simulate_range_shifts_both_edges(
   shift_rate = params$shift_rate,
   r = params$r,
   L = 2000, 
-  nrow = 400,
+  nrow = 500,
   ncol = params$ncol,
   rep = params$rep,
   fitness_gradient = params$fitness_gradient,

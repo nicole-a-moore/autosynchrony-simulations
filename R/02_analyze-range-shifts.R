@@ -8,90 +8,10 @@ select = dplyr::select
 ###########################################
 ##               functions               ##
 ###########################################
-calculate_shift_params <- function(simulation) {
-  
-  ## for each time step, calculate: 
-  ## LEADING EDGE
-  ## - y position of furthest occupied cell 
-  ## - mean y position of furthest 10 occupied cells 
-  ## - 95% of occupancy
-  ## TRAILING EDGE
-  ## - y position of furthest occupied cell  
-  ## - mean y position of furthest 10 occupied cells 
-  ## - 5% of occupancy
-  ## CENTROID
-  ## - mean y value occupancy
-  ## - abuncance weighted mean y value of occupancy
-  
-  params = simulation %>%
-    filter(Nt != 0) %>%
-    group_by(t) %>%
-    summarize(max_y = max(y), 
-              q95_y = quantile(y, c(0.95)),
-              min_y = min(y),
-              q5_y = quantile(y, c(0.05)),
-              abd_centroid = weighted.mean(y, Nt),
-              mean_y = mean(y)) 
-  
-  params2 = simulation %>%
-    filter(Nt != 0) %>% 
-    group_by(t) %>%
-    arrange(-y) %>%
-    slice(1:10) %>%
-    summarize(mean_max_y = mean(y))
-  
-  params3 = simulation %>%
-    filter(Nt != 0) %>% 
-    group_by(t) %>%
-    arrange(y) %>%
-    slice(1:10) %>%
-    summarize(mean_min_y = mean(y))
-  
-  mid_occ_lat = simulation[which(simulation$Nt != 0),]
-  mid_occ_lat = mean(mid_occ_lat$y, na.rm = TRUE)
-  
-  params <- left_join(params, params2, by = "t") %>% left_join(., params3, by = "t") 
-  
-  ## add back info about simulation:
-  info = simulation %>%
-    select(p, beta, shift_rate) %>%
-    unique() 
-  
-  params$p = info$p
-  params$beta = info$beta
-  params$shift_rate = info$shift_rate
-  
-  ## gather different parameters 
-  params <- params %>%
-    gather(key = "parameter", value = "measurement", c("max_y", "min_y", "mean_y", "q95_y", "q5_y",
-                                                     "mean_max_y", "mean_min_y", "abd_centroid")) 
+## read in function that plots snapshots of ranges over time from raw data 
+source("R/functions/plot_range.R")
 
-  ## if there is data past the shifting period
-  if(max(params$t) > 500) {
-    
-    rates <- params %>%
-      mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-      filter(period == "shifting") %>% 
-      group_by(parameter) %>%
-      do(broom::tidy(lm(measurement ~ t, data = .), conf.int = TRUE)) %>%
-      filter(term == "t") %>%
-      rename(shift_rate_estimate = estimate) %>%
-      ungroup() %>%
-      select(-term)
-    
-    params = left_join(params, rates, by = c("parameter"))
-    
-    
-    return(params)
-  }
-  else {
-    params$shift_rate_estimate = params$std.error = params$statistic = params$p.value = NA
-    params$conf.low = params$conf.high = NA  
-  }
-  
-  return(params)
-}
-
+## write function that plots a chosen set of parameters and replicates
 plot_shift_params <- function(all_sims, 
                               p = c(),
                               beta = c(), 
@@ -518,243 +438,135 @@ plot_shift_params <- function(all_sims,
   return(plot)
 }
 
-source("R/functions/plot_range.R")
 
-#########################################################
-##               plot simulation results               ##
-#########################################################
-## read in and combine all simulation shift data
-files = list.files("/Volumes/NIKKI2/output_new/asymptotic_negative/shift-data", full.names = T)
+########################################################
+##         plot range edge shifts over time           ##
+########################################################
+## get simulation shift data file folder names
+folders = list.files("/Volumes/NIKKI2/output/asymptotic_negative/shift-data", full.names = T)
 
-all_sims <- c()
+## choose desired replicates to plot range edge trajectories of:
+reps = c(1:20)
+
+## filter folders to just those replicates 
+folders_reps = str_split_fixed(folders, "rep", 2)[,2] 
+folders_reps = folders[which(folders_reps %in% reps)]
+
+## get all filenames
+files = list.files(folders_reps, full.names = T)
+
+## read in and store data from relicates 
+sims_reps <- c()
 for(i in 1:length(files)) {
-  print(paste0("On file no. ", i))
-  all_sims = rbind(all_sims, read.csv(files[i]))
+  print(paste0("Reading in simulation results for file no. ", i))
+  sims_reps = rbind(sims_reps, read.csv(files[i]))
 }
 
+## make some new variables for plotting
+sims_reps <- sims_reps %>%
+  mutate(synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
+         synchrony = factor(synchrony, levels = c("Asynchronous", "Synchronous"), ordered = T))
 
-#### PLOT RANGES OVER TIME FOR SOME REPS x PARAM COMBINATIONS
-p = plot_shift_params(all_sims, p = c(0, 1), r = c(1), d = 0.1, sigma = c(0.1, 0.2), shift_rate = 0.2)
-
-## save plot 
-ggsave(p, path = "outputs/figures/", filename = "figureS1_simulations-all_asymptotic-zero.png", height = 7, width = 15)
-
-
-## make a figure displaying difference between synchronous/asynchronous and different colours of noise
-box <- data.frame(t = 1:500, y1 = rep(0, 500), y2 = rep(400, 500))
-expectation = data.frame(x = 501:2000, y = 79+0.1*1:1500,
-                  y2 = 121 + 0.1*1:1500)
-
-fig4 = all_sims %>%
-  filter(sigma == 0.2, d == 0.1, icp == 0.5, d_dist == 4, r_max == 1, ld == 0.01,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0.1, rep==1) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
+## make a figure displaying difference between synchronous/asynchronous noise and different colours of noise for a single replicate
+sims_reps %>%
+  filter(parameter %in% c("q95_y", "q5_y"), rep==1) %>% 
+  mutate(group = paste(beta, parameter)) %>%
   ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
   geom_line(aes(group = group), alpha = 0.9) + 
   geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
               fill = "white", alpha = 0.8) +
   theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(00, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_grid(d~synchrony)  +
+  scale_y_continuous(limits = c(0, 500)) +
+  labs(x = "Time (generations)", y = "Range edge position (row)", colour = "Spectral\nexponent β") +
+  facet_grid(~synchrony)  +
   scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +
-  #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
   theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) +
-  geom_line(data = expectation, aes(x = x, y = y), inherit.aes = F, colour = "red") +
-  geom_line(data = expectation, aes(x = x, y = y2), inherit.aes = F, colour = "red") 
+        strip.background =element_rect(fill="white")) 
 
+## make a version with shadow that shows other replicates
+plot_data = sims_reps %>%
+  filter(parameter %in% c("q95_y", "q5_y")) %>% 
+  mutate(group = paste(beta, parameter)) %>%
+  group_by(group, t, parameter, synchrony)
+
+example = plot_data %>%
+  filter(rep == 8 & beta != 3) %>%
+  rbind(filter(plot_data, rep == 9 & beta == 3))
+  
+data <- filter(plot_data, rep %in% c(7:17)) %>%
+  filter(!(rep == 15 & beta == 3)) %>%
+  filter(!(rep == 13 & beta == 3)) %>%
+  filter(!(rep == 11 & beta == 2.5)) %>%
+  filter(!(rep == 8 & beta == 3)) %>%
+  rbind(filter(plot_data, rep == 2 & beta == 3)) %>% 
+  rbind(filter(plot_data, rep == 3 & beta == 3)) %>% 
+  rbind(filter(plot_data, rep == 4 & beta == 3)) %>% 
+  rbind(filter(plot_data, rep == 5 & beta == 2.5)) %>% 
+  group_by(group, t, parameter, synchrony) %>%
+  mutate(max_across_replicates = max(measurement), 
+         min_across_replicates = min(measurement)) %>%
+  ungroup() 
+  
+fig4 = data %>%
+  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
+  scale_x_continuous(limits = c(0, 2000),  expand = c(0,0)) +
+  scale_y_continuous(limits = c(60, 470), expand = c(0,0)) +
+  facet_grid(~synchrony)  +
+  scale_fill_viridis_c(option = "rocket", direction = -1, limits = c(0, 3)) +
+  geom_ribbon(inherit.aes = F, 
+              aes(x = t, ymax = max_across_replicates, ymin = min_across_replicates, fill = beta,
+                  group = group), alpha = 0.1) +
+  scale_colour_viridis_c(option = "rocket", direction = -1, limits = c(0, 3)) +
+  geom_line(data = example, 
+            aes(group = group), alpha = 0.9) + 
+  theme_bw() +
+  theme(panel.grid = element_blank(),
+        strip.background =element_rect(fill="white"))+
+  labs(x = "Time (generations)", y = "Range edge position (row)", colour = "Spectral\nexponent",
+       fill = "Spectral\nexponent") 
 fig4
 
+## save plot 
+ggsave(fig4, path = "outputs/figures/for-paper/figure4/", filename = "figure4_sim-example.pdf", height = 3, width = 7)
 
-## look at contours
-all_sims %>%
-  filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1, ld == 0.01,
-         parameter %in% c("abd_q95", "abd_q5", "q95_y", "q5_y"), shift_rate == 0, rep==1, beta == 3) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
+## plot 10 replicates of the same colour of noise
+plot_data %>%
+  filter(beta == 3) %>%
+  mutate(group = paste(beta, parameter, rep)) %>%
+  ggplot(aes(x = t, y = measurement, group = group)) +
+  scale_x_continuous(limits = c(00, 2000)) +
+  scale_y_continuous(limits = c(0, 400)) +
+  facet_grid(~synchrony) +
+  geom_ribbon(inherit.aes = F, 
+              aes(x = t, ymax = max_across_replicates, ymin = min_across_replicates, 
+                  group = group), alpha = 0.1) +
+  geom_line(aes(group = group), alpha = 0.9) + 
+  theme_bw() +
+  theme(panel.grid = element_blank(),
+        strip.background =element_rect(fill="white"))+
+  labs(x = "Time (generations)", y = "Range edge position (row)", colour = "Spectral\nexponent β",
+       fill = "Spectral\nexponent β") 
+
+## plot contours of abundance 
+sims_reps %>%
+  filter(parameter %in% c("abd_q95", "abd_q5", "q95_y", "q5_y"), rep==1, beta == 3) %>% 
+  mutate(group = paste(beta, parameter)) %>%
   ggplot(aes(x = t, y = measurement, colour = parameter, group = group)) +
   geom_line(aes(group = group), alpha = 0.9) + 
   geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
               fill = "white", alpha = 0.8) +
   theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
   scale_x_continuous(limits = c(00, 2000)) +
   scale_y_continuous(limits = c(0, 400)) +
   labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
   facet_grid(d~synchrony)  +
-  #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
   theme(panel.grid = element_blank(),
         strip.background =element_rect(fill="white")) +
   geom_line(data = expectation, aes(x = x, y = y), inherit.aes = F, colour = "red") +
   geom_line(data = expectation, aes(x = x, y = y2), inherit.aes = F, colour = "red") 
 
-
-all_sims %>%
-  filter(sigma == 0.2, d == 0.1, icp == 0.7, d_dist == 4, r_max == 1,
-         parameter %in% c("q5_y"), shift_rate == 0.1, rep==1) %>% 
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep, parameter, shift_rate) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T)) %>%
-  mutate(exp_tracking = (t-500)*shift_rate + t_500) %>%
-  mutate(diff = measurement - exp_tracking) %>%
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
-  ggplot(aes(x = t, y = diff, colour = beta, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(00, 2000)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_grid(d~synchrony)  +
-  scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +
-  #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
-
-## try slower climate shift? 
-
-## save plot 
-ggsave(fig4, path = "outputs/figures/", filename = "figure4_sim-example.png", height = 3, width = 7)
-
-## version for poster
-fig4_poster = all_sims %>%
-  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0.2, rep==1) %>%
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(500, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_wrap(~synchrony, nrow=2)  +
-  scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +
-  #scale_color_gradient2(low = "lightgrey", high = "darkred", mid = "red", midpoint = 2)+ 
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
-
-ggsave(fig4_poster, path = "outputs/figures/", filename = "figure4_sim-example_for-poster.png", height = 3, width = 4)
-
-
-## make a version for sims with shift rate, coloured in blue shades
-fig4_shift_blue = all_sims %>%
-  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0.2, rep == 1, beta %in% c(0, 2.5)) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T),
-         beta_sync = paste(beta, p)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta_sync, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(500, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_grid(~synchrony)  +
-  scale_colour_manual(values = c("lightgrey", "lightgrey", "#4fb2e5ff", "#1875a5ff")) +
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
-
-## save plot 
-ggsave(fig4_shift_blue, path = "outputs/figures/", filename = "figure4_shift_blue.png", height = 3, width = 7)
-
-## make a version for sims with no shift rate, coloured in blue shades
-fig4_noshift_blue = all_sims %>%
-  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0, rep == 1, beta %in% c(0,1)) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T),
-         beta_sync = paste(beta, p)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta_sync, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(500, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_grid(~synchrony)  +
-  scale_colour_manual(values = c("lightgrey", "lightgrey", "#4fb2e5ff", "#1875a5ff")) +
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
-
-ggsave(fig4_noshift_blue, path = "outputs/figures/", filename = "grs_figure4_no-shift_blue.png", height = 3, width = 7)
-
-## and not coloured in blue shades 
-fig4_noshift = all_sims %>%
-  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0, rep == 1) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(500, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_grid(~synchrony)  +
-  scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +  
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white")) 
-
-ggsave(fig4_noshift, path = "outputs/figures/", filename = "grs_figure4_no-shift.png", height = 3, width = 7)
-
-## for poster
-fig4_noshift_poster = all_sims %>%
-  filter(sigma == 0.2, icp == 0.7, d == 0.1, d_dist == 4, r_max == 1,
-         parameter %in% c("q95_y", "q5_y"), shift_rate == 0, rep == 1) %>% 
-  mutate(group = paste(beta, parameter),
-         synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
-         synchrony = factor(synchrony, levels = c("Synchronous", "Asynchronous"), ordered = T)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group), alpha = 0.9) + 
-  geom_ribbon(data = box, inherit.aes = F, aes(ymin = y1, ymax = y2, x = t), 
-              fill = "white", alpha = 0.8) +
-  theme_bw() +
-  #theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(500, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Row", colour = "Spectral\nexponent β") +
-  facet_wrap(~synchrony, nrow=2)  +
-  scale_colour_viridis(option="inferno", limits = c(-0.25, 3), direction = -1) +  
-  theme(panel.grid = element_blank(),
-        strip.background =element_rect(fill="white"),
-        legend.position = "none") 
-
-ggsave(fig4_noshift_poster, path = "outputs/figures/", filename = "figure4_no-shift_for-poster.png", height = 3, width = 2.9)
-
-### plot range snapshofts over time 
+### plot range snapshots over time 
 plot_range(path = "outputs/figures/range-shift-snapshots",
            data_location = "/Volumes/NIKKI2/output_both-edges_for-gifs",
            beta = 1.5,
@@ -769,671 +581,274 @@ plot_range(path = "outputs/figures/range-shift-snapshots",
            rep = 6,
            fitness_gradient = "asymptotic_negative")
 
-## analyze long-term and short-term shift rate and variability in shift velocity
+###########################################
+##         measure & plots lags          ##
+###########################################
+## get simulation shift data file names
+folders = list.files("/Volumes/NIKKI2/output/asymptotic_negative/shift-data", full.names = T)
 
-## draft results plot:
-calc_metrics = all_sims %>%
-  filter(d == 0.1, r_max == 1, sigma %in% c(0.2), icp == 0.7) %>%
-  filter(parameter %in% c("q5_y", "q95_y"), t >= 500) %>%
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep, parameter, shift_rate) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T)) %>%
-  mutate(exp_tracking = (t-500)*shift_rate + t_500) %>%
-  filter(t != 500) %>%
-  mutate(exp_diff = measurement - exp_tracking, 
-         sd_exp_diff = sd(exp_diff),
-         avg_exp_diff = mean(exp_diff), 
-         sd_edge = sd(measurement)) %>%
-  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
+## get all filenames
+files = list.files(folders, full.names = T)
+
+metrics_all <- c()
+for(i in 1:length(files)) {
+  
+  ## read in the file 
+  cur_sim = read.csv(files[i])
+  
+  ## calculate lag metrics 
+  metrics = cur_sim %>%
+    filter(parameter %in% c("q5_y", "q95_y"), t >= 500) %>%
+    group_by(parameter) %>%
+    mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
+    mutate(t_500 = max(t_500, na.rm = T)) %>%
+    mutate(exp_position = (t-500)*shift_rate + t_500) %>%
+    filter(t != 500) %>%
+    mutate(lag = measurement - exp_position, 
+           mean_lag_per_sim = mean(lag), 
+           sd_lag = sd(lag),
+           sd_edge = sd(measurement))
+  
+  metrics_all <- rbind(metrics_all, metrics)
+  
+  print(paste0("Calculating metrics for file no. ", i))
+}
+
+## add some variables for plotting 
+metrics_all <- metrics_all %>%
+  mutate(group = paste(parameter, beta, p, icp, K, d, ld, d_dist, sigma, shift_rate, rep),
+                          p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
   mutate(d_dist = factor(d_dist),
          p = factor(p),
-         beta = ifelse(p == 0, beta - 0.07, beta + 0.07),
-         d_dist = ifelse(d_dist == 1, "Low dispersal distance", 
-                         ifelse(d_dist == 4, "Intermediate dispersal distance",
-                                ifelse(d_dist == 7, "High dispersal distance",
-                                       d_dist))),
-         icp = ifelse(icp == 0.1, "Undercompensating", 
-                         ifelse(icp == 0.7, "Overcompensating", icp)),
-         icp = factor(icp, ordered = T, levels = c("Undercompensating", "Overcompensating")),
-         d_dist = factor(d_dist, ordered = T, levels = c("Low dispersal distance", "Intermediate dispersal distance", 
-                                                         "High dispersal distance")))
+         beta = ifelse(p == 0, beta - 0.03, beta + 0.03)) %>% ## add offset for plotting together without overlap
+  mutate(synchrony = ifelse(p == 0, "Asynchronous", "Synchronous"),
+         synchrony = factor(synchrony, levels = c("Asynchronous", "Synchronous"), ordered = T))
 
-## variability of edge positions under stable conditions
-# calc_metrics %>%
-#   filter(parameter == "q95_y") %>%
-#   filter(shift_rate == 0) %>%
-#   filter(d_dist == "Intermediate dispersal distance") %>%
-#   group_by(beta, p, d_dist, icp) %>%
-#   #reframe(sd_edge = mean(sd_edge)) %>%
-#   ggplot(aes(x = beta, y = sd_edge, colour = p)) +
-#   geom_point() +
-#   facet_grid(~ d_dist) +
-#   theme_bw() +
-#   theme(panel.grid = element_blank()) + 
-#   labs(x = "Spectral exponent", y = "Standard deviation of range edge position",
-#        colour = "Synchrony") +
-#   scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) 
+## plot lags 
+## leading edge 
+le_lag = metrics_all %>%
+  filter(parameter == "q95_y") %>% ## filter to just leading edge 
+  group_by(beta, synchrony) %>%
+  reframe(mean_lag = mean(mean_lag_per_sim),
+          sd_mean_lag = sd(mean_lag_per_sim)) %>%
+  ggplot(aes(x = beta, y = mean_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_lag - sd_mean_lag, ymax = mean_lag + sd_mean_lag)) +
+  theme_bw() +
+  theme(panel.grid = element_blank()) + 
+  labs(x = "Spectral exponent", y = "Mean leading edge\nestablishment lag (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(140, -140))
 
+ggsave(le_lag, path = "outputs/figures/for-paper/figure5", filename = "le-lag.pdf", height = 2.5, width = 5)
+
+## make extra panel showing means across high and low autocorrelation
+le_lag_mean = metrics_all %>%
+  filter(parameter == "q95_y") %>% ## filter to just leading edge 
+  mutate(autocorrelation = ifelse(beta <= 1, 0.5, 0.6),
+         autocorrelation = ifelse(p == 0, autocorrelation - 0.01, autocorrelation + 0.01)) %>%
+  group_by(autocorrelation, synchrony) %>%
+  reframe(mean_lag = mean(mean_lag_per_sim),
+          sd_mean_lag = sd(mean_lag_per_sim)) %>%
+  ggplot(aes(x = autocorrelation, y = mean_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_lag - sd_mean_lag, ymax = mean_lag + sd_mean_lag)) +
+  theme_bw() +
+  theme(panel.grid = element_blank(), legend.position = "none") + 
+  labs(x = "Temporal autocorrelation", y = "Mean leading edge\nestablishment lag (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(140, -140)) +
+  scale_x_continuous(limits = c(0.4, 0.7), breaks = c(0.5, 0.6),
+                     labels = c("Low temporal\nautocorrelation", "High temporal\nautocorrelation"))
+
+ggsave(le_lag_mean, path = "outputs/figures/for-paper/figure5", filename = "le-lag_mean.pdf", height = 2.5, width = 2)
 
 ## trailing edge 
-te_lag = calc_metrics %>%
-  filter(parameter == "q5_y") %>%
-  filter(d_dist == "Intermediate dispersal distance") %>%  
-  group_by(beta, p, d_dist, icp) %>%
-  reframe(mean_avg_exp_diff = mean(avg_exp_diff),
-          sd_exp_diff = sd(avg_exp_diff)) %>%
-  ggplot(aes(x = beta, y = mean_avg_exp_diff, colour = p)) +
+te_lag = metrics_all %>%
+  filter(parameter == "q5_y") %>% ## filter to just trailing edge 
+  group_by(beta, synchrony) %>%
+  reframe(mean_lag = mean(mean_lag_per_sim),
+          sd_mean_lag = sd(mean_lag_per_sim)) %>%
+  ggplot(aes(x = beta, y = mean_lag, colour = synchrony)) +
   geom_hline(yintercept = 0) +
   geom_point() +
-  geom_linerange(aes(ymin = mean_avg_exp_diff-sd_exp_diff, ymax =mean_avg_exp_diff+sd_exp_diff )) +
+  geom_linerange(aes(ymin = mean_lag - sd_mean_lag, ymax = mean_lag + sd_mean_lag)) +
   theme_bw() +
   theme(panel.grid = element_blank()) + 
-  labs(x = "Spectral exponent", y = "Mean trailing edge\nrange shift lag",
-       colour = "Synchrony") +
+  labs(x = "Spectral exponent", y = "Mean trailing edge\nextinction lag (rows)",
+       colour = "") +
   scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
-  scale_y_continuous(limits = c(140, -145))
-te_lag
+  scale_y_continuous(limits = c(140, -140))
 
-ggsave(te_lag, path = "outputs/figures/", filename = "grs_te-lag.png", height = 3, width = 6)
-  
-## leading edge 
-le_overshoot = calc_metrics %>%
-  filter(parameter == "q95_y") %>%
-  filter(d_dist == "Intermediate dispersal distance") %>%
-  group_by(beta, p, d_dist, icp) %>%
-  reframe(mean_avg_exp_diff = mean(avg_exp_diff),
-          sd_exp_diff = sd(avg_exp_diff)) %>%
-  ggplot(aes(x = beta, y = mean_avg_exp_diff, colour = p)) +
+ggsave(te_lag, path = "outputs/figures/for-paper/figure5", filename = "te-lag.pdf", height = 2.5, width = 5)
+
+## make extra panel showing means across high and low autocorrelation
+te_lag_mean = metrics_all %>%
+  filter(parameter == "q5_y") %>% ## filter to just trailing edge 
+  mutate(autocorrelation = ifelse(beta <= 1, 0.5, 0.6),
+         autocorrelation = ifelse(p == 0, autocorrelation - 0.01, autocorrelation + 0.01)) %>%
+  group_by(autocorrelation, synchrony) %>%
+  reframe(mean_lag = mean(mean_lag_per_sim),
+          sd_mean_lag = sd(mean_lag_per_sim)) %>%
+  ggplot(aes(x = autocorrelation, y = mean_lag, colour = synchrony)) +
   geom_hline(yintercept = 0) +
   geom_point() +
-  geom_linerange(aes(ymin = mean_avg_exp_diff-sd_exp_diff, ymax =mean_avg_exp_diff+sd_exp_diff )) +
+  geom_linerange(aes(ymin = mean_lag - sd_mean_lag, ymax = mean_lag + sd_mean_lag)) +
   theme_bw() +
-  theme(panel.grid = element_blank()) + 
-  labs(x = "Spectral exponent", y = "Mean leading edge\nrange shift lag",
-       colour = "Synchrony") +
+  theme(panel.grid = element_blank(), legend.position = "none") + 
+  labs(x = "Temporal autocorrelation", y = "Mean trailing edge\nextinction lag (rows)",
+       colour = "") +
   scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
-  scale_y_continuous(limits = c(140, -145))
+  scale_y_continuous(limits = c(140, -140)) +
+  scale_x_continuous(limits = c(0.4, 0.7), breaks = c(0.5, 0.6),
+                     labels = c("Low temporal\nautocorrelation", "High temporal\nautocorrelation"))
 
-le_overshoot
-
-ggsave(le_overshoot, path = "outputs/figures/", filename = "grs_le-lag.png", height = 3, width = 6)
-
-
-## calculate andy's edge asymmetry index
-## mean leading lag - mean trailing lag
-te = calc_metrics %>%
-  filter(parameter == "q5_y") %>%
-  filter(d_dist == "Intermediate dispersal distance") %>%
-  reframe("avg_exp_diff_te" = avg_exp_diff,
-          "sd_exp_diff_te" = sd_exp_diff) %>%
-  select(-parameter) %>%
-  distinct()
-
-le = calc_metrics %>%
-  filter(parameter == "q95_y") %>%
-  filter(d_dist == "Intermediate dispersal distance") %>%
-  reframe("avg_exp_diff_le" = avg_exp_diff,
-         "sd_exp_diff_le" = sd_exp_diff) %>%
-  select(-parameter)%>%
-  distinct()
-
-era = left_join(te, le) %>%
-  group_by(beta, p, d_dist, icp, rep) %>%
-  mutate(era = avg_exp_diff_le - avg_exp_diff_te,
-         era_sd = sd_exp_diff_le - sd_exp_diff_te)
-
-## plot
-era %>%
-  ggplot(aes(x = beta, y = era, colour = p)) +
-  geom_hline(yintercept = 0) +
-  geom_point() +
-  theme_bw() +
-  theme(panel.grid = element_blank()) + 
-  labs(x = "Spectral exponent", y = "Edge response asymmetry index",
-       colour = "Synchrony") +
-  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) 
-
-calc_metrics %>%
-  filter(parameter == "q5_y") %>%
-  filter(d_dist == "Intermediate dispersal distance") %>%
-  group_by(beta, p, d_dist, icp) %>%
-  #reframe(mean_sd_exp_diff = mean(sd_exp_diff)) %>%
-  ggplot(aes(x = beta, y = sd_edge, colour = p)) +
-  geom_point() +
-  theme_bw() +
-  theme(panel.grid = element_blank()) + 
-  labs(x = "Spectral exponent", y = "Standard deviation of range edge position",
-       colour = "Synchrony") +
-  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) 
-
-## calculation around linear trend 
+ggsave(te_lag_mean, path = "outputs/figures/for-paper/figure5", filename = "te-lag_mean.pdf", height = 2.5, width = 2)
 
 
-
-line = data.frame(t = 1:(max(all_sims$t)), Nt = c(rep(100, length.out = 500), unique(all_sims$shift_rate)*(1:(2000-500)) + 100))
-
-## choose a parameter 
-param = c("q95_y", "q5_y")
-
-## low standard deviation of noise 
-p1_d1 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 1, sigma == 0.2) %>% 
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  mutate(period = paste(period)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
-  mutate(beta = as.numeric(beta)) %>%
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p0_d1 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 1, sigma == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  mutate(period = paste(period)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p1_d4 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 4, sigma == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-
-p0_d4 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 4,  sigma == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p1_d7 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 7,  sigma == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-
-p0_d7 = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 7,  sigma == 0.2) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-
-legend = cowplot::get_legend(p1_d4)
-empty = ggplot() +
-  theme_void()
-
-p1_d4 <- p1_d4 + theme(legend.position = "none")
-
-plot_grid(p0_d1, p1_d1,empty,
-          p0_d4, p1_d4,legend,
-          p0_d7, p1_d7,empty,
-          nrow = 3,
-          rel_widths = c(5,5,1))
-
-## save 
-ggsave(path = "outputs/figures/range-shift-sims-summary", 
-       filename = "egdes-over-time_low-standard-deviation_neg.png", width = 10, height = 8)
-
-
-## high standard deviation of noise 
-p1_d1_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 1, sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p0_d1_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 1, sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 1") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-
-p1_d4_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 4, sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p0_d4_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 4,  sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 4") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p1_d7_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==1, d_dist == 7,  sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta", title = " ") +
-  facet_grid(p~d~icp) +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-p0_d7_high = all_sims %>%
-  filter(beta <= 2) %>%
-  filter(p ==0, d_dist == 7,  sigma == 0.5) %>%
-  arrange(beta, p, icp, K, d, d_dist, rep, t) %>%
-  mutate(period = ifelse(t < 500, "stable", "shifting")) %>%
-  mutate(beta = as.character(beta),
-         d_dist = as.character(d_dist),
-         icp = paste("ICP = ", icp),
-         p = paste("p = ", p)) %>%
-  filter(parameter %in% param) %>% 
-  mutate(period = paste(period)) %>%
-  mutate(beta = as.numeric(beta)) %>%
-  mutate(group = paste(param, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>% 
-  ggplot(aes(x = t, y = measurement, colour = beta, group = group)) +
-  geom_line(aes(group = group)) + 
-  geom_line(data = line, inherit.aes = F, aes(x = t, y = Nt)) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  #geom_smooth(method = "lm", aes(group = period)) +
-  scale_x_continuous(limits = c(0, 2000)) +
-  scale_y_continuous(limits = c(0, 400)) +
-  labs(x = "Time", y = "Latitude", colour = "Beta",  title = "Dispersal distance: 7") +
-  facet_grid(p~d~icp)  +
-  scale_colour_gradient(low = "grey", high = "red3") 
-
-legend = cowplot::get_legend(p1_d4_high)
-empty = ggplot() +
-  theme_void()
-
-p1_d4_high <- p1_d4_high + theme(legend.position = "none")
-
-plot_grid(p0_d1_high, p1_d1_high,empty,
-          p0_d4_high, p1_d4_high,legend,
-          p0_d7_high, p1_d7_high,empty,
-          nrow = 3,
-          rel_widths = c(5,5,1))
-
-## save 
-ggsave(path = "outputs/figures/range-shift-sims-summary", 
-       filename = "egdes-over-time_high-standard-deviation_neg.png", width = 10, height = 8)
-
-## plot: 
-## 3 phase plots 
-## final position of leading and trailing edge for each simulation 
-## 
-
-##garbage 
-## first, measure overall shift distance 
-## leading edge 
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(t %in% c(500, 1500)) %>%
-  filter(parameter == "q95_y") %>%
-  group_by(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep) %>% 
-  mutate(shift_distance = max(measurement) - min(measurement)) %>%
-  group_by(beta, p, sigma, icp) %>%
-  summarise(mean_shift_distance = mean(shift_distance, na.rm = T),
-            sd_shift_distance = sd(shift_distance, na.rm = T))
-
-test %>%
-  ggplot(aes(x = beta, y = mean_shift_distance, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-
-test %>%
-  ggplot(aes(x = beta, y = sd_shift_distance, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-
-## trailing edge 
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(t %in% c(500, 1500)) %>%
-  filter(parameter == "q5_y") %>%
-  group_by(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep) %>% 
-  mutate(shift_distance = max(measurement) - min(measurement)) %>%
-  group_by(beta, p, sigma, icp) %>%
-  summarise(mean_shift_distance = mean(shift_distance, na.rm = T),
-            sd_shift_distance = sd(shift_distance, na.rm = T))
-
-test %>%
-  ggplot(aes(x = beta, y = mean_shift_distance, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-
-test %>%
-  ggplot(aes(x = beta, y = sd_shift_distance, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-
-
-## now, measure instantaneous shift velocity
-
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(t >= 500, t <= 1500) %>%
-  filter(parameter == "q95_y") %>%
-  arrange(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep, t) %>% 
-  group_by(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep) %>%
-  mutate(inst_shift_rate = lag(measurement) - measurement)
-
-test %>% 
-  filter(icp == 0.7) %>%
-  ggplot(aes(x = beta, y = inst_shift_rate, colour = p)) +
-  geom_point() +
-  facet_wrap(sigma~p)
-
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(t >= 500, t <= 1500) %>%
-  filter(parameter == "q95_y") %>%
-  arrange(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep, t) %>% 
-  group_by(p, beta, parameter, icp, K, d, d_dist, r_max, sigma, rep) %>%
-  mutate(inst_shift_rate = measurement - lag(measurement)) %>%
-  group_by(beta, p, sigma) %>%
-  summarise(mean_inst_shift_rate = mean(inst_shift_rate, na.rm = T),
-            sd_inst_shift_rate = sd(inst_shift_rate, na.rm = T))
-
-test %>% 
-  ggplot(aes(x = beta, y = mean_inst_shift_rate, colour = p)) +
-  geom_pointrange(aes(ymin = (mean_inst_shift_rate - sd_inst_shift_rate), 
-                      ymax = (mean_inst_shift_rate + sd_inst_shift_rate))) +
-  facet_wrap(~sigma)
-
-## things to figure out: how to deal with bounded-ness 
-test %>% 
-  ggplot(aes(x = beta, y = mean_inst_shift_rate, colour = p)) +
-  geom_point() +
-  facet_wrap(~sigma)
-
-test %>% 
-  ggplot(aes(x = beta, y = sd_inst_shift_rate, colour = p)) +
-  geom_point() +
-  facet_wrap(~sigma)
-
-## now measure: avg. and sd difference between position of the range edge and position at t=500  
-
+## plot variability
 ## leading edge
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(parameter == "q95_y", t >= 500) %>%
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T),
-         exp_tracking = (t-500)*shift_rate + t_500) %>% 
-  filter(t != 500) %>%
-  group_by(beta, p, sigma, icp) %>%
-  mutate(measurement_diff = measurement - t_500,
-         exp_diff = measurement - exp_tracking) %>%
-  summarize(avg_diff = mean(measurement_diff),
-            sd_diff = sd(measurement_diff),
-            avg_exp_diff = mean(exp_diff),
-            sd_exp_diff = sd(exp_diff))
-test %>%
-  ggplot(aes(x = beta, y = avg_diff, colour = p)) +
+le_var = metrics_all %>%
+  filter(parameter == "q95_y") %>%
+  group_by(beta, synchrony) %>%
+  summarise(mean_sd_lag = mean(sd_lag),
+            sd_among_replicates = sd(sd_lag),
+            se = sd(sd_lag) / sqrt(n()),
+            n = n()) %>%
+  ggplot(aes(x = beta, y = mean_sd_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
   geom_point() +
-  facet_grid(icp~sigma)
-test %>%
-  ggplot(aes(x = beta, y = sd_diff, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-test %>%
-  ggplot(aes(x = beta, y = avg_exp_diff, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-## red noise = less lag on avg.
-test %>%
-  ggplot(aes(x = beta, y = sd_diff, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
+  geom_linerange(aes(ymin = mean_sd_lag + sd_among_replicates, ymax = mean_sd_lag - sd_among_replicates)) +
+  theme_bw() +
+  theme(panel.grid = element_blank()) + 
+  labs(x = "Spectral exponent", y = "Avg. variation in\nleading edge position (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(0, 60), breaks = c(0, 10, 20, 30, 40, 50, 60),
+                     labels = c("   0", "   10", "   20", "    35", "    40", "    50","    60"))
 
-## trailing edge
-test = all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(parameter == "q5_y", t >= 500) %>%
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T)) %>%
-  filter(t != 500) %>%
-  group_by(beta, p, sigma, icp) %>%
-  mutate(measurement_diff = measurement - t_500) %>%
-  summarize(avg_diff = mean(measurement_diff),
-            sd_diff = sd(measurement_diff))
-test %>%
-  ggplot(aes(x = beta, y = avg_diff, colour = p)) +
-  geom_point() +
-  facet_grid(icp~sigma)
-
-all_sims %>%
-  filter(d == 0.1, sigma == 0.2) %>%
-  filter(beta %in% c(0,2)) %>%
-  filter(parameter == "q95_y", t >= 500) %>%
-  group_by(p, beta, icp, K, d, d_dist, r_max, sigma, rep) %>%
-  mutate(t_500 = ifelse(t == 500, measurement, NA)) %>%
-  mutate(t_500 = max(t_500, na.rm = T),
-         exp_tracking = (t-500)*shift_rate + 100 + 40) %>%
-  filter(t != 500) %>%
-  mutate(measurement_diff = measurement - t_500,
-         exp_diff = measurement - exp_tracking,
-         sd_exp_diff = sd(exp_diff),
-         avg_exp_diff = mean(exp_diff),
-         avg_diff = mean(measurement_diff), 
-         sd_diff = sd(measurement_diff)) %>%
-  mutate(group = paste(parameter, beta, p, icp, K, d, d_dist, rep, sigma, shift_rate),
-         p_beta = paste0("p = ", p, ", beta = ", beta)) %>%  
-  mutate(p = factor(p)) %>%
-  ggplot(aes(x = t, y = exp_diff)) +
-  geom_line(aes(colour = beta, group = group, linetype = p)) +
-  facet_grid(d_dist~icp) +
-  scale_colour_gradient(low = "grey", high = "red3")
+ggsave(le_var, path = "outputs/figures/for-paper/figure5", filename = "le-var.pdf", height = 2.5, width = 5)
 
 
+## make extra panel showing means across high and low autocorrelation
+le_var_mean = metrics_all %>%
+  filter(parameter == "q95_y") %>% ## filter to just leading edge 
+  mutate(autocorrelation = ifelse(beta <= 1, 0.5, 0.6),
+         autocorrelation = ifelse(p == 0, autocorrelation - 0.01, autocorrelation + 0.01)) %>%
+  group_by(autocorrelation, synchrony) %>%
+  summarise(mean_sd_lag = mean(sd_lag),
+            sd_among_replicates = sd(sd_lag),
+            se = sd(sd_lag) / sqrt(n()),
+            n = n()) %>%
+  ggplot(aes(x = autocorrelation, y = mean_sd_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_sd_lag + sd_among_replicates, ymax = mean_sd_lag - sd_among_replicates)) +
+  theme_bw() +
+  theme(panel.grid = element_blank(), legend.position = "none") + 
+  labs(x = "Temporal autocorrelation", y = "Avg. variation in\nleading edge position (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(0, 60), breaks = c(0, 10, 20, 30, 40, 50, 60),
+                     labels = c("   0", "   10", "   20", "    35", "    40", "    50","    60")) +
+  scale_x_continuous(limits = c(0.4, 0.7), breaks = c(0.5, 0.6),
+                     labels = c("Low temporal\nautocorrelation", "High temporal\nautocorrelation"))
 
+ggsave(le_var_mean, path = "outputs/figures/for-paper/figure5", filename = "le-var_mean.pdf", height = 2.5, width = 2)
+
+## trailing edge 
+te_var = metrics_all %>%
+  filter(parameter == "q5_y") %>%
+  group_by(beta, synchrony) %>%
+  summarise(mean_sd_lag = mean(sd_lag),
+            sd_among_replicates = sd(sd_lag),
+            se = sd(sd_lag) / sqrt(n()),
+            n = n()) %>%
+  ggplot(aes(x = beta, y = mean_sd_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_sd_lag + sd_among_replicates, ymax = mean_sd_lag - sd_among_replicates)) +
+  theme_bw() +
+  theme(panel.grid = element_blank()) + 
+  labs(x = "Spectral exponent", y = "Avg. variation in\ntrailing edge position (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(0, 60), breaks = c(0, 10, 20, 30, 40, 50, 60),
+                     labels = c("   0", "   10", "   20", "    35", "    40", "    50","    60"))
+
+ggsave(te_var, path = "outputs/figures/for-paper/figure5", filename = "te-var.pdf", height = 2.5, width = 5)
+
+## make extra panels showing means across high and low autocorrelation
+te_var_mean = metrics_all %>%
+  filter(parameter == "q5_y") %>% ## filter to just trailing edge 
+  mutate(autocorrelation = ifelse(beta <= 1, 0.5, 0.6),
+         autocorrelation = ifelse(p == 0, autocorrelation - 0.01, autocorrelation + 0.01)) %>%
+  group_by(autocorrelation, synchrony) %>%
+  summarise(mean_sd_lag = mean(sd_lag),
+            sd_among_replicates = sd(sd_lag),
+            se = sd(sd_lag) / sqrt(n()),
+            n = n()) %>%
+  ggplot(aes(x = autocorrelation, y = mean_sd_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_sd_lag + sd_among_replicates, ymax = mean_sd_lag - sd_among_replicates)) +
+  theme_bw() +
+  theme(panel.grid = element_blank(), legend.position = "none") + 
+  labs(x = "Temporal autocorrelation", y = "Avg. variation in\ntrailing edge position (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) +
+  scale_y_continuous(limits = c(0, 60), breaks = c(0, 10, 20, 30, 40, 50, 60),
+                     labels = c("   0", "   10", "   20", "    35", "    40", "    50","    60")) +
+  scale_x_continuous(limits = c(0.4, 0.7), breaks = c(0.5, 0.6),
+                     labels = c("Low temporal\nautocorrelation", "High temporal\nautocorrelation"))
+
+ggsave(te_var_mean, path = "outputs/figures/for-paper/figure5", filename = "te-var_mean.pdf", height = 2.5, width = 2)
+
+#### SCRAP
+le_bootstrap = metrics_all %>%
+filter(parameter == "q95_y") %>% ## filter to just leading edge 
+  group_by(beta, synchrony) %>%
+  reframe(
+    mean_sd_lag = mean(sd_lag),
+    bootstrap_means = list(replicate(
+      1000,
+      mean(sample(sd_lag, replace = TRUE))
+    )),
+    lower_ci = quantile(bootstrap_means[[1]], 0.025),
+    upper_ci = quantile(bootstrap_means[[1]], 0.975)
+  ) %>%
+  select(-bootstrap_means) 
+
+le_var = metrics_all %>%
+  ggplot(aes(x = beta, y = mean_sd_lag, colour = synchrony)) +
+  geom_hline(yintercept = 0) +
+  geom_point() +
+  geom_linerange(aes(ymin = mean_sd_lag - lower_ci, ymax = mean_sd_lag + upper_ci)) +
+  theme_bw() +
+  theme(panel.grid = element_blank()) + 
+  labs(x = "Spectral exponent", y = "Avg. variation in\nleading edge position (rows)",
+       colour = "") +
+  scale_color_manual(values = c("#4fb2e5ff", "#1875a5ff")) 
++
+  scale_y_continuous(limits = c(0, 50), breaks = c(0, 10, 20, 30, 40, 50),
+                     labels = c("   0", "   10", "   20", "    35", "    40", "    50"))
+
+#########################################################
+##         plot results from sensitivity analyses      ##
+#########################################################
+#### PLOT RANGES OVER TIME FOR SOME REPS x PARAM COMBINATIONS
+p = plot_shift_params(all_sims, p = c(0, 1), r = c(1), d = 0.1, sigma = c(0.1, 0.2), shift_rate = 0.2)
+
+## save plot 
+ggsave(p, path = "outputs/figures/", filename = "figureS1_simulations-all_asymptotic-zero.png", height = 7, width = 15)
+
+########################################
+##         no climate change          ##
+########################################
+################################################
+##         dispersal & icp parameters         ##
+################################################

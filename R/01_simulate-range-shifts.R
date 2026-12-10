@@ -58,8 +58,8 @@ simulate_range_shifts_both_edges <- function(p,
       lattice_N_it = array(dim = c(nrow,ncol,L))
       lattice_E_it = matrix(ncol = ncol, nrow = nrow)
       
-      ## position optimum climatic conditions as row 100 on the lattice (Emax)
-      opt = 100
+      ## position optimum climatic conditions as row 200 on the lattice (Emax)
+      opt = 200
       lattice_E_it[opt,1:10] = Emax + asymptote
       
       if(fitness_gradient %in% c("asymptotic_negative", "asymptotic_zero")) {
@@ -317,7 +317,7 @@ simulate_range_shifts_both_edges <- function(p,
                 (allcells$y - y)^2
             )
             
-            ## gently decrease dispersal probability with distance
+            ## decrease dispersal probability with distance
             decay_rate <- 0.1 
             weights <- exp(-decay_rate * distances)
             
@@ -436,7 +436,7 @@ simulate_range_shifts_both_edges <- function(p,
   # }
   
   ## make a new directory
-  new_dir = paste0("output/", fitness_gradient, "/shift-data")
+  new_dir = paste0("output/", fitness_gradient, "/shift-data/rep", rep)
   if(!dir.exists(new_dir)) {
     dir.create(new_dir)
   }

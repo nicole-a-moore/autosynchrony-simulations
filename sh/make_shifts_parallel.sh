@@ -3,11 +3,11 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=32G
-#SBATCH --array=1-168
+#SBATCH --mem=8G
+#SBATCH --array=1-42
 #SBATCH --output=/dev/null
 #SBATCH --error=/dev/null
-#SBATCH --time=30:00:00
+#SBATCH --time=20:00:00
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user='nicole.moore@mail.mcgill.ca'
 
@@ -26,3 +26,4 @@ ls -l run_one_sim.R
 echo "Running R script..."
 R CMD BATCH --no-save --no-restore run_one_sim.R 
 echo "Finished running R script."
+

@@ -3,11 +3,11 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=32G
+#SBATCH --mem=8G
 #SBATCH --array=1-420
 #SBATCH --output=/dev/null
 #SBATCH --error=/dev/null
-#SBATCH --time=168:00:00
+#SBATCH --time=20:00:00
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user='nicole.moore@mail.mcgill.ca'
 
@@ -21,7 +21,7 @@ echo "Modules loaded."
 which R
 echo "Checking if R script exists..."
 
-ls -l run_one_sim_1_10.R
+ls -l run_one_sim_11_20.R
 
 echo "Running R script..."
 R CMD BATCH --no-save --no-restore run_one_sim_1_10.R 

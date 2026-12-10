@@ -229,10 +229,10 @@ legend <- legend_df %>%
   scale_x_continuous(expand = c(0,0))+
   scale_y_continuous(expand = c(0,0)) 
 
-ggsave(map, path = "outputs/figures/for-paper/figure5",
-       filename = "map_for_fig5.png", height = 3.5, width = 6)
-ggsave(legend, path = "outputs/figures/for-paper/figure5",
-       filename = "legend_for_fig5.png", height = 2, width = 2)
+ggsave(map, path = "outputs/figures/for-paper/figure6",
+       filename = "map_for_fig6.png", height = 3.5, width = 6)
+ggsave(legend, path = "outputs/figures/for-paper/figure6",
+       filename = "legend_for_fig6.png", height = 2, width = 2)
 
 
 ############################################

@@ -607,7 +607,9 @@ for(i in 1:length(files)) {
     mutate(lag = measurement - exp_position, 
            mean_lag_per_sim = mean(lag), 
            sd_lag = sd(lag),
-           sd_edge = sd(measurement))
+           sd_edge = sd(measurement)) %>%
+    select(-t, -measurement, -exp_position, -lag) %>%
+    distinct()
   
   metrics_all <- rbind(metrics_all, metrics)
   

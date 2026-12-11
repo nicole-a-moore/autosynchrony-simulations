@@ -7,18 +7,17 @@ terraOptions(threads = 1)
 source("01_simulate-range-shifts.R")
 
 ## list all parameters to vary
-## DISPERSAL
 beta <-c(0, 0.5, 1, 1.5, 2, 2.5, 3)
 p <- c(0, 1)
-icp <- c(0.7)
+icp <- c(0.5)
 d <- c(0.1)
-d_dist <- c(1, 9)
+d_dist <- c(4)
 ld <- c(0.01)
 sigma <- c(0.2)
 K <- c(200)
 shift_rate <- c(0.1)
-rep <- c(1)
-r <- c(1:100)
+rep <- c(1:100)
+r <- c(1)
 fitness_gradient = c("asymptotic_negative", "linear_decline", "asymptotic_zero")
 ncol <- c(10)
 
@@ -36,68 +35,6 @@ sims = expand.grid(beta = beta,
                    r = r, 
                    fitness_gradient = fitness_gradient,
                    ncol = ncol)
-
-## INTRASPECIFIC COMPETITION
-beta <-c(0, 0.5, 1, 1.5, 2, 2.5, 3)
-p <- c(0, 1)
-icp <- c(0.3, 1.1)
-d <- c(0.1)
-d_dist <- c(4)
-ld <- c(0.01)
-sigma <- c(0.2)
-K <- c(200)
-shift_rate <- c(0.1)
-rep <- c(1)
-r <- c(1:100)
-fitness_gradient = c("asymptotic_negative", "linear_decline", "asymptotic_zero")
-ncol <- c(10)
-
-sims2 = expand.grid(beta = beta,
-                   p = p,
-                   icp = icp,
-                   d = d, 
-                   d_dist = d_dist,
-                   ld = ld,
-                   sigma = sigma,
-                   K = K,
-                   shift_rate = shift_rate,
-                   rep = rep,
-                   r = r, 
-                   fitness_gradient = fitness_gradient,
-                   ncol = ncol)
-
-## INTRASPECIFIC COMPETITION
-beta <-c(0, 0.5, 1, 1.5, 2, 2.5, 3)
-p <- c(0, 1)
-icp <- c(0.7)
-d <- c(0.1)
-d_dist <- c(4)
-ld <- c(0.01)
-sigma <- c(0.2)
-K <- c(200)
-shift_rate <- c(0)
-rep <- c(1)
-r <- c(1:100)
-fitness_gradient = c("asymptotic_negative", "linear_decline", "asymptotic_zero")
-ncol <- c(10)
-
-sims3 = expand.grid(beta = beta,
-                    p = p,
-                    icp = icp,
-                    d = d, 
-                    d_dist = d_dist,
-                    ld = ld,
-                    sigma = sigma,
-                    K = K,
-                    shift_rate = shift_rate,
-                    rep = rep,
-                    r = r, 
-                    fitness_gradient = fitness_gradient,
-                    ncol = ncol)
-
-
-sims = rbind(sims, sims2) %>%
-  rbind(., sims3)
 
 ## make all the directories 
 paths <- file.path(paste0("output/", sims$fitness_gradient, "/raw-sims/p", sims$p, "_b", sims$beta, "_icp", sims$icp, "_K", sims$K, 
@@ -132,7 +69,7 @@ simulate_range_shifts_both_edges(
   shift_rate = params$shift_rate,
   r = params$r,
   L = 2000, 
-  nrow = 400,
+  nrow = 500,
   ncol = params$ncol,
   rep = params$rep,
   fitness_gradient = params$fitness_gradient,
